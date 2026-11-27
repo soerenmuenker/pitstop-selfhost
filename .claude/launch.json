@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pitstop",
+      "runtimeExecutable": "venv/bin/uvicorn",
+      "runtimeArgs": ["main:app", "--reload", "--port", "8021"],
+      "port": 8021
+    }
+  ]
+}

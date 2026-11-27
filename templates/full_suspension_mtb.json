@@ -1,0 +1,156 @@
+{
+  "id": "full_suspension_mtb",
+  "label": "Full-Suspension MTB",
+  "icon": "mountain-bike.png",
+  "description": "Estimated wear-out mileage/hours for a full-suspension trail bike's consumables - chain, pads, rotors, suspension seals, bearings.",
+  "source": "Component lifespans vary a lot with terrain, weather and rider weight - these are reasonable trail-riding starting points, not guarantees. Sourced from Park Tool, BikeRadar, MTBR and Singletracks chain/cassette/rotor guides, SRAM's brake-bleed FAQ, and Fox/RockShox's published service-interval documentation; see each task's note for the specific source.",
+  "components": [
+    {
+      "name": "Chain",
+      "tasks": [
+        {
+          "name": "Replace (0.5% wear reached)",
+          "interval_km": 2000,
+          "note": "Mud and grit roughly halve chain life vs. road use - check with a gauge from ~1,500 km. Park Tool / BikeRadar chain-wear guides."
+        }
+      ]
+    },
+    {
+      "name": "Drivetrain / Cassette",
+      "tasks": [
+        {
+          "name": "Replace cassette (and chainring if hooked)",
+          "interval_km": 6000,
+          "note": "About 3 chain lifespans - running a worn chain past due wears the cassette much faster than this. MTBR / Mountain Bike Action forums."
+        }
+      ]
+    },
+    {
+      "name": "Bottom Bracket",
+      "tasks": [
+        {
+          "name": "Replace bearings",
+          "interval_km": 5000,
+          "note": "Water/mud ingress kills MTB bottom brackets well before raw mileage does - sooner after a wet, muddy season. Aire Velo Bearings / Cycling UK forum."
+        }
+      ]
+    },
+    {
+      "name": "Brakes",
+      "tasks": [
+        {
+          "name": "Replace pads",
+          "interval_km": 1000,
+          "note": "Organic pads wear faster than sintered - this splits the difference for typical trail braking. Prodify Cycling / Velo disc-brake-durability guide."
+        },
+        {
+          "name": "Replace rotors",
+          "interval_km": 3000,
+          "note": "Roughly 2-3 pad changes, or once below Shimano's 1.5 mm / SRAM's 1.55 mm minimum thickness. Singletracks / RidersRundown rotor guides."
+        },
+        {
+          "name": "Bleed / replace fluid",
+          "interval_months": 12,
+          "note": "SRAM DOT fluid absorbs moisture year-round even unused; Shimano mineral oil can stretch to ~24 months. SRAM brake-bleed FAQ."
+        }
+      ]
+    },
+    {
+      "name": "Fork",
+      "tasks": [
+        {
+          "name": "Lower leg service (oil, seals)",
+          "interval_hours": 50,
+          "note": "Fox: 30-50h. RockShox: ~50h. Fox / RockShox published service intervals."
+        },
+        {
+          "name": "Full damper / air spring overhaul",
+          "interval_hours": 125,
+          "note": "Fox: 100-125h. RockShox: 100-200h depending on model. Fox / RockShox service-interval documentation."
+        }
+      ]
+    },
+    {
+      "name": "Rear Shock",
+      "tasks": [
+        {
+          "name": "Air can / lower service",
+          "interval_hours": 50,
+          "note": "RockShox: ~50h. Fox's equivalent lower service is similar."
+        },
+        {
+          "name": "Full damper overhaul",
+          "interval_hours": 125,
+          "note": "Fox: 100-125h. RockShox: 100-200h depending on model."
+        }
+      ]
+    },
+    {
+      "name": "Suspension Pivot Bearings",
+      "tasks": [
+        {
+          "name": "Replace pivot bearings",
+          "interval_hours": 100,
+          "interval_months": 24,
+          "note": "Whichever comes first - like other sealed bearings, water/mud ingress degrades these on a calendar as much as a mileage basis."
+        }
+      ]
+    },
+    {
+      "name": "Headset",
+      "tasks": [
+        {
+          "name": "Replace bearings",
+          "interval_km": 3000,
+          "interval_months": 24,
+          "note": "Whichever comes first - lifespan reports range from ~1,000 km to several years; front-wheel spray onto the lower bearing is the main culprit. Bikefinest headset-bearing guide."
+        }
+      ]
+    },
+    {
+      "name": "Dropper Post",
+      "tasks": [
+        {
+          "name": "Service / rebuild (seals, air cartridge)",
+          "interval_hours": 100,
+          "note": "Manufacturer intervals range ~50-150h - this is a middle estimate. Wolf Tooth / OneUp service documentation."
+        }
+      ]
+    },
+    {
+      "name": "Tires",
+      "tasks": [
+        {
+          "name": "Replace",
+          "interval_km": 3000,
+          "note": "MTB tread wears faster off-road than on tarmac; range cited is roughly 2,500-5,000 km. WatchMy.bike tire-lifespan guide."
+        },
+        {
+          "name": "Tubeless sealant top-up",
+          "interval_months": 3,
+          "note": "Range 2-3 months; shorter in hot/dry climates, longer in cool ones. Cycling Weekly / BikeRadar tubeless guides."
+        }
+      ]
+    },
+    {
+      "name": "Wheels",
+      "tasks": [
+        {
+          "name": "Replace hub bearings",
+          "interval_km": 8000,
+          "note": "Cartridge hub bearings commonly reach 8,000-15,000 km before water/dirt ingress ends them; trail riding sits at the shorter end. Elitewheels / Cycling UK forum."
+        }
+      ]
+    },
+    {
+      "name": "Cables & Housing",
+      "tasks": [
+        {
+          "name": "Replace",
+          "interval_months": 24,
+          "note": "Mechanical shifting/braking only. Commonly cited as every 1-3 years depending on use. Bikerumor cable-replacement guide."
+        }
+      ]
+    }
+  ]
+}

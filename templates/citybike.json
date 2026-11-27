@@ -1,0 +1,92 @@
+{
+  "id": "citybike",
+  "label": "Citybike",
+  "icon": "citybike.png",
+  "description": "Estimated wear-out mileage for a commuter's consumables - chain, cassette, pads, tires, bearings. Calendar backstops are long, since low-mileage commuting can still corrode parts faster than it wears them.",
+  "source": "Commuting mixes year-round wet-weather exposure with often-modest mileage, so bearings are given a distance estimate *and* a long calendar backstop - corrosion, not just wear, is the commonly cited failure mode. Sourced from Park Tool/BikeRadar chain-wear guides, Aire Velo/Cycling UK bearing-lifespan discussions, and WatchMy.bike's tire-lifespan guide; see each task's note.",
+  "components": [
+    {
+      "name": "Chain",
+      "tasks": [
+        {
+          "name": "Replace (0.5% wear reached)",
+          "interval_km": 3000,
+          "note": "Commuter drivetrains see all-weather exposure but generally less intense load than trail riding. Park Tool / BikeRadar chain-wear guides."
+        }
+      ]
+    },
+    {
+      "name": "Drivetrain / Cassette",
+      "tasks": [
+        {
+          "name": "Replace cassette",
+          "interval_km": 9000,
+          "note": "About 3 chain lifespans - running a worn chain past due wears the cassette much faster than this."
+        }
+      ]
+    },
+    {
+      "name": "Bottom Bracket",
+      "tasks": [
+        {
+          "name": "Replace bearings",
+          "interval_km": 8000,
+          "interval_months": 36,
+          "note": "Whichever comes first - water ingress from wet commutes is the main failure mode, so low-mileage bikes still need a calendar backstop. Aire Velo Bearings / Cycling UK forum."
+        }
+      ]
+    },
+    {
+      "name": "Brakes",
+      "tasks": [
+        {
+          "name": "Replace pads",
+          "interval_km": 1200,
+          "note": "Frequent stop-start urban braking wears pads faster than steady-state riding despite the lower speeds. Works for rim or disc - check against the wear line either way."
+        }
+      ]
+    },
+    {
+      "name": "Headset",
+      "tasks": [
+        {
+          "name": "Replace bearings",
+          "interval_km": 4000,
+          "interval_months": 24,
+          "note": "Whichever comes first - wet-weather spray onto the lower bearing is the main wear driver. Bikefinest headset-bearing guide."
+        }
+      ]
+    },
+    {
+      "name": "Wheels",
+      "tasks": [
+        {
+          "name": "Replace hub bearings",
+          "interval_km": 10000,
+          "interval_months": 36,
+          "note": "Whichever comes first - same reasoning as the bottom bracket: corrosion, not just distance. Elitewheels / Cycling UK forum."
+        }
+      ]
+    },
+    {
+      "name": "Tires",
+      "tasks": [
+        {
+          "name": "Replace",
+          "interval_km": 2500,
+          "note": "Basic commuter tires typically cited at 1,600-4,800 km; endurance-compound tires can go well beyond this. WatchMy.bike tire-lifespan guide."
+        }
+      ]
+    },
+    {
+      "name": "Cables & Housing",
+      "tasks": [
+        {
+          "name": "Replace",
+          "interval_months": 24,
+          "note": "Commonly cited as every 1-3 years depending on use and weather exposure. Bikerumor cable-replacement guide."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+# The local database file - it holds your personal data, not code.
+# The .bak-* copies are the safety backups taken before a schema migration.
+pitstop.db
+pitstop.db.bak-*
+
+# Your Strava API credentials. Never commit this.
+.env
+
+# Cloudflare Tunnel identity for this Pi (account cert + per-tunnel
+# credentials, see docker-compose.yml). As sensitive as an API key -
+# never commit it. Created once by following the README's "Running on a
+# Raspberry Pi" section.
+cloudflared/
+
+# Python leftovers
+__pycache__/
+*.pyc
+
+# macOS Finder folder-view metadata
+.DS_Store
+
+# Claude Code's per-session tool-permission allowlist - personal, not
+# project config. .claude/launch.json (the dev-server preview config) is
+# still tracked - that one's genuinely shared.
+.claude/settings.local.json
+
+# Virtual environments
+venv/
+.venv/

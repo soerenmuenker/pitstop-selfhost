@@ -1,0 +1,105 @@
+{
+  "id": "gravel",
+  "label": "Gravel",
+  "icon": "gravel_road_bike.png",
+  "description": "Estimated wear-out mileage for a gravel bike's consumables - chain, cassette, pads, rotors, tires, bearings.",
+  "source": "Gravel sits between road and MTB wear rates - more grit than tarmac, less mud than singletrack. Sourced from Park Tool/BikeRadar chain-wear guides, MTBR/forum cassette-life discussions, Prodify/Velo disc-brake-durability guides, and Aire Velo/Cycling UK bearing-lifespan discussions; see each task's note.",
+  "components": [
+    {
+      "name": "Chain",
+      "tasks": [
+        {
+          "name": "Replace (0.5% wear reached)",
+          "interval_km": 2500,
+          "note": "Between road (drier) and MTB (muddier) wear rates. Park Tool / BikeRadar chain-wear guides."
+        }
+      ]
+    },
+    {
+      "name": "Drivetrain / Cassette",
+      "tasks": [
+        {
+          "name": "Replace cassette (and chainring if hooked)",
+          "interval_km": 7500,
+          "note": "About 3 chain lifespans - running a worn chain past due wears the cassette much faster than this. MTBR forum cassette-life discussion."
+        }
+      ]
+    },
+    {
+      "name": "Bottom Bracket",
+      "tasks": [
+        {
+          "name": "Replace bearings",
+          "interval_km": 6000,
+          "note": "Gravel/mixed-surface riders typically see 4,800-9,600 km before grit/water ingress ends a sealed BB. Cycling UK forum / Aire Velo Bearings."
+        }
+      ]
+    },
+    {
+      "name": "Brakes",
+      "tasks": [
+        {
+          "name": "Replace pads",
+          "interval_km": 1500,
+          "note": "Lighter braking than MTB but more grit than road. Prodify Cycling / Velo disc-brake-durability guides."
+        },
+        {
+          "name": "Replace rotors",
+          "interval_km": 4500,
+          "note": "Roughly 2-3 pad changes, or once below the manufacturer's minimum thickness (typically ~1.5 mm). Singletracks rotor guide."
+        },
+        {
+          "name": "Bleed / replace fluid",
+          "interval_months": 12,
+          "note": "SRAM DOT fluid absorbs moisture year-round even unused; Shimano mineral oil can stretch to ~24 months. SRAM brake-bleed FAQ."
+        }
+      ]
+    },
+    {
+      "name": "Headset",
+      "tasks": [
+        {
+          "name": "Replace bearings",
+          "interval_km": 4000,
+          "interval_months": 24,
+          "note": "Whichever comes first - front-wheel spray onto the lower bearing is the main wear driver, not just distance. Bikefinest headset-bearing guide."
+        }
+      ]
+    },
+    {
+      "name": "Tires",
+      "tasks": [
+        {
+          "name": "Replace",
+          "interval_km": 3000,
+          "note": "Cited range is roughly 2,000-4,000 km for gravel tread. WatchMy.bike tire-lifespan guide."
+        },
+        {
+          "name": "Tubeless sealant top-up",
+          "interval_months": 3,
+          "note": "Range 2-3 months; shorter in hot/dry climates, longer in cool ones. Cycling Weekly / BikeRadar tubeless guides."
+        }
+      ]
+    },
+    {
+      "name": "Wheels",
+      "tasks": [
+        {
+          "name": "Replace hub bearings",
+          "interval_km": 10000,
+          "note": "Cartridge hub bearings commonly reach 8,000-15,000 km before water/dirt ingress ends them. Elitewheels / Cycling UK forum."
+        }
+      ]
+    },
+    {
+      "name": "Cables & Housing",
+      "tasks": [
+        {
+          "name": "Replace",
+          "interval_months": 24,
+          "note": "Mechanical shifting/braking only. Commonly cited as every 1-3 years depending on use. Bikerumor cable-replacement guide."
+        }
+      ]
+    }
+  ]
+}

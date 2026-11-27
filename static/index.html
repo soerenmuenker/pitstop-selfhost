@@ -1,0 +1,2959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PitStop - bike maintenance tracker</title>
+
+<!-- DM Sans gives the app its look. If you are offline the browser quietly
+     falls back to the system sans-serif in the font stack below. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+<!-- Lets a phone's browser install PitStop as a home-screen app (standalone
+     display, our own icon/name) instead of just bookmarking the page. -->
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#0E0E10">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PitStop">
+
+<style>
+  /* ===================================================================
+     Theme. Every colour in the app comes from one of these variables.
+     =================================================================== */
+  :root {
+    --bg:        #0E0E10;
+    --surface:   #1A1A1E;
+    --card:      #222228;
+    --border:    #2E2E38;
+    --border-lit:#3D3D4A;
+    --accent:    #E8FF47;
+    --text:      #F0F0F0;
+    --muted:     #888896;
+    --red:       #FF4D4D;
+    --orange:    #FF9A3C;
+    --green:     #4DFF91;
+    /* Condition-based tasks ("monitor"): a colour that reads as "look at this"
+       without the alarm of orange - they are never actually overdue. */
+    --blue:      #5AC8FF;
+    --strava:    #FC4C02;
+
+    /* Width of the app column. The design is phone-shaped, but it simply
+       centres itself on a wide screen instead of pretending to be a phone. */
+    --column: 520px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Room at the bottom so the fixed tab bar never covers content. */
+  .app { max-width: var(--column); margin: 0 auto; padding: 0 20px 120px; }
+
+  /* ---- Top bar: wordmark + how the garage is doing overall ---- */
+  .topbar {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 0 12px;
+    background: rgba(14, 14, 16, .85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 22px;
+  }
+  .brand { font-size: 18px; font-weight: 900; letter-spacing: -.4px; }
+  .brand-dot { color: var(--accent); }
+
+  /* ---- Typography helpers ---- */
+  .eyebrow {
+    color: var(--muted); font-size: 11px; font-weight: 500;
+    letter-spacing: 1px; text-transform: uppercase;
+  }
+  .h1 { font-size: 26px; font-weight: 800; letter-spacing: -.5px; margin: 4px 0 2px; }
+  .h2 { font-size: 24px; font-weight: 800; letter-spacing: -.4px; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .accent-line { color: var(--accent); font-size: 13px; font-weight: 600; }
+  .section-label { display: block; margin: 26px 0 10px; }
+  .page-head { margin-bottom: 24px; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+  /* ---- Cards ---- */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 20px;
+  }
+  .card + .card { margin-top: 12px; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+
+  .pill { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; white-space: nowrap; }
+  .pill.attention { background: rgba(255, 77, 77, .13); color: var(--red); }
+  .pill.clear     { background: rgba(77, 255, 145, .13); color: var(--green); }
+  .pill.neutral   { background: var(--surface); color: var(--muted); }
+  .pill.watch     { background: rgba(90, 200, 255, .13); color: var(--blue); }
+
+  /* ---- Progress bars ---- */
+  .bar { background: var(--border); border-radius: 4px; height: 4px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width .6s ease; }
+
+  .ok       { color: var(--green); }
+  .due_soon { color: var(--orange); }
+  .overdue  { color: var(--red); }
+  .monitor  { color: var(--blue); }
+  .fill-ok       { background: var(--green); }
+  .fill-due_soon { background: var(--orange); }
+  .fill-overdue  { background: var(--red); }
+  .fill-monitor  { background: var(--blue); }
+
+  /* An icon sits next to a label in several places. A flex gap keeps them apart -
+     spaces inside textContent would just get collapsed by the browser. */
+  .with-icon { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .with-icon > .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Part/component icons (see ICONS/iconFor in the script below) are small
+     white-on-transparent PNGs/SVGs under /static/icons - sized here rather
+     than left at their natural pixel size, the same way the emoji they
+     replaced were sized by font-size. */
+  .icon-sm { width: 18px; height: 18px; flex-shrink: 0; object-fit: contain; }
+
+  /* Bike-type icon picker in "Edit bike" (see BIKE_ICON_CHOICES) - a small
+     set of real images, so unlike the bike-type <select> in Add a bike,
+     this one can just show them directly as clickable buttons. */
+  .icon-pick { display: flex; gap: 8px; margin-bottom: 14px; }
+  .icon-pick-btn {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 10px 6px; cursor: pointer; font: inherit; color: var(--muted); font-size: 11px;
+  }
+  .icon-pick-btn img { width: 28px; height: 28px; object-fit: contain; }
+  .icon-pick-btn.selected { border-color: var(--accent); color: var(--text); }
+
+  /* ---- Alert cards for parts that need attention ---- */
+  .alert {
+    border-radius: 14px; padding: 14px 16px; margin-top: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .alert.due_soon { background: rgba(255, 154, 60, .08); border: 1px solid rgba(255, 154, 60, .27); }
+  .alert.overdue  { background: rgba(255, 77, 77, .08);  border: 1px solid rgba(255, 77, 77, .27); }
+  .alert.monitor  { background: rgba(90, 200, 255, .07); border: 1px solid rgba(90, 200, 255, .24); }
+  .alert-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+  .alert-name { font-size: 15px; font-weight: 600; }
+  .alert-why { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  /* ---- Task rows inside a component ---- */
+  .task {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px 16px; margin-bottom: 10px;
+    cursor: pointer; transition: border-color .2s;
+    width: 100%; text-align: left; font: inherit; color: inherit; display: block;
+  }
+  .task:hover { border-color: var(--border-lit); }
+  .task-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .task-name { font-size: 14px; font-weight: 700; }
+  .task-status { font-size: 11px; font-weight: 700; white-space: nowrap; }
+
+  /* One line per interval type a task tracks, so a task due on hours *or*
+     months shows both bars and you can see which one is running out. */
+  .track { margin-top: 10px; }
+  .track-head {
+    display: flex; justify-content: space-between; gap: 10px;
+    color: var(--muted); font-size: 11px; margin-bottom: 4px;
+  }
+  .track-head .track-left { font-weight: 600; }
+  .track.limiting .track-head .track-left { color: var(--text); }
+
+  /* The "no schedule, just look at it now and then" note on condition-based tasks. */
+  .condition-note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+  /* ---- Tappable rows: bikes in the garage, parts inside a bike ---- */
+  .part, .bike {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px; margin-bottom: 10px;
+    cursor: pointer; transition: border-color .2s;
+    width: 100%; text-align: left; font: inherit; color: inherit; display: block;
+  }
+  .part:hover, .bike:hover { border-color: var(--border-lit); }
+  .part-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+  .part-id { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .part-icon { width: 26px; height: 26px; flex-shrink: 0; object-fit: contain; }
+  .part-name { font-size: 15px; font-weight: 700; }
+  .part-meta { color: var(--muted); font-size: 11px; }
+  .part-status { text-align: right; flex-shrink: 0; }
+  .part-status-label { font-size: 12px; font-weight: 700; }
+
+  /* The line under a bike's health bar: which part is closest to needing work. */
+  .bike-foot { font-size: 11px; font-weight: 600; margin-top: 8px; }
+
+  /* ---- Component detail ---- */
+  .dial { text-align: center; }
+  .dial-pct { font-size: 52px; font-weight: 900; letter-spacing: -2px; line-height: 1.1; }
+  .dial-caption { color: var(--muted); font-size: 12px; margin-bottom: 16px; }
+  .dial-scale { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font-size: 11px; }
+
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+  .stat-label { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .5px; }
+  .stat-value { font-size: 16px; font-weight: 700; margin-top: 4px; }
+
+  /* ---- Ride rows ---- */
+  .ride {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px 16px; margin-bottom: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .ride-name { font-size: 15px; font-weight: 600; }
+  .ride-meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .ride-bike { color: var(--text); font-weight: 600; }
+  .ride-km { color: var(--accent); font-size: 18px; font-weight: 800; white-space: nowrap; }
+
+  /* ---- Filter bar (Rides) ---- */
+  .filters { display: flex; gap: 10px; margin-bottom: 18px; }
+  .filters > .field { flex: 1 1 0; min-width: 0; margin-bottom: 0; }
+
+  /* ---- Strava gear mapping rows / plain list rows ---- */
+  .gear {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 0; border-bottom: 1px solid var(--border);
+  }
+  .gear:first-child { padding-top: 0; }
+  .gear:last-child { border-bottom: none; padding-bottom: 0; }
+  .gear-text { flex: 1 1 auto; min-width: 0; }
+  .gear-name { font-size: 14px; font-weight: 700; }
+  .gear-km { color: var(--muted); font-size: 11px; }
+  .gear select { flex: 0 1 180px; width: auto; font-size: 13px; padding: 8px 10px; }
+
+  /* ---- Forms ---- */
+  .field { margin-bottom: 12px; }
+  .field-label {
+    display: block; color: var(--muted); font-size: 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px;
+  }
+  input, select {
+    width: 100%; font: inherit; font-size: 15px;
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 14px; outline: none;
+    transition: border-color .2s;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  input::placeholder { color: #5a5a66; }
+  .field-row { display: flex; gap: 10px; }
+  .field-row > .field { flex: 1 1 0; min-width: 0; }
+  .checkbox-row {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 14px;
+    font-size: 13px; color: var(--muted);
+  }
+  .checkbox-row input { width: auto; }
+
+  /* A template's "comes with" preview can list a couple dozen tasks (a
+     full-suspension MTB's does) - scrolls inside its own box rather than
+     growing the whole form off the bottom of the screen. */
+  .template-preview {
+    max-height: 260px; overflow-y: auto;
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 10px 12px; margin-top: 8px;
+  }
+  .template-preview .setup-steps .setup-steps { margin-top: 4px; }
+  .template-preview strong { color: var(--text); }
+
+  /* ---- Buttons ---- */
+  button {
+    font: inherit; cursor: pointer; border: none;
+    background: var(--accent); color: #000;
+    border-radius: 12px; padding: 12px 18px;
+    font-size: 14px; font-weight: 800;
+    transition: opacity .2s, border-color .2s;
+  }
+  button:hover { opacity: .88; }
+  button:disabled { opacity: .5; cursor: default; }
+  .btn-block { width: 100%; }
+  .btn-sm { padding: 8px 14px; font-size: 12px; border-radius: 10px; }
+  .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); font-weight: 600; }
+  .btn-ghost:hover { border-color: var(--border-lit); opacity: 1; }
+  .btn-strava { background: var(--strava); color: #fff; }
+  .btn-link {
+    background: none; padding: 0; color: var(--muted);
+    font-size: 13px; font-weight: 500; text-decoration: underline;
+  }
+  .btn-back {
+    background: none; padding: 0; color: var(--accent);
+    font-size: 14px; font-weight: 600; margin-bottom: 16px;
+  }
+
+  /* ---- Bottom tab bar ---- */
+  .tabbar {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
+    background: var(--surface); border-top: 1px solid var(--border);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tabbar-inner { max-width: var(--column); margin: 0 auto; display: flex; padding: 8px 0 14px; }
+  .tab {
+    flex: 1; background: none; padding: 0; border-radius: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    color: var(--muted); font-size: 10px; font-weight: 400;
+    letter-spacing: .5px; text-transform: uppercase;
+    transition: color .2s; text-decoration: none;
+  }
+  .tab:hover { opacity: 1; color: var(--text); }
+  .tab.active { color: var(--accent); font-weight: 700; }
+  .tab-icon { font-size: 20px; line-height: 1; }
+
+  /* ---- Feedback + empty states ---- */
+  .notice {
+    margin-top: 14px; padding: 11px 14px; border-radius: 12px;
+    font-size: 13px; background: var(--surface); border: 1px solid var(--border);
+  }
+  .notice.good { background: rgba(77, 255, 145, .08); border-color: rgba(77, 255, 145, .3); color: var(--green); }
+  .notice.bad  { background: rgba(255, 77, 77, .08);  border-color: rgba(255, 77, 77, .3);  color: var(--red); }
+
+  .empty { color: var(--muted); font-size: 14px; text-align: center; padding: 28px 12px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .setup-steps { color: var(--muted); font-size: 13px; padding-left: 20px; margin: 10px 0 0; }
+  .setup-steps li { margin-bottom: 6px; }
+  .setup-steps strong, .setup-steps code { color: var(--text); }
+  code { background: var(--surface); border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+  a { color: var(--accent); }
+
+  .screen { display: none; }
+  .screen.active { display: block; }
+  .hidden { display: none !important; }
+
+  /* ---- Login screen ---- */
+  .login-screen {
+    min-height: 100vh; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .login-card {
+    width: 100%; max-width: 360px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+    padding: 28px 24px;
+  }
+  /* ---- Generic popup engine (install prompt today, reused later for
+     product-update announcements) - one overlay+card lives in the DOM,
+     openPopup() fills it in. ---- */
+  .popup-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, .6);
+    padding: 20px;
+  }
+  .popup-card { position: relative; max-width: 400px; width: 100%; max-height: 85vh; overflow-y: auto; }
+  .popup-close {
+    position: absolute; top: 14px; right: 14px;
+    background: none; color: var(--muted);
+    font-size: 13px; font-weight: 700; padding: 4px 8px; border-radius: 8px;
+  }
+  .popup-close:hover { color: var(--text); opacity: 1; }
+  .popup-icon { font-size: 36px; margin-bottom: 10px; }
+  .popup-title { margin: 0 28px 8px 0; font-size: 18px; }
+  .popup-body { color: var(--muted); font-size: 14px; margin-bottom: 16px; }
+  .popup-body p { margin: 0 0 10px; }
+  .popup-body ol, .popup-body ul { margin: 0 0 10px; padding-left: 20px; }
+  .popup-actions { display: flex; flex-direction: column; gap: 10px; }
+  .popup-dontshow { margin: 10px 0 0; }
+</style>
+</head>
+
+<body>
+
+<!-- ================= Login ================= -->
+<!-- Visible by default; JS hides it (and reveals #app-root/#tabbar) the
+     moment it confirms there's a valid session - see checkLogin(). -->
+<div id="login-screen" class="login-screen">
+  <div class="login-card">
+    <div class="brand" style="margin-bottom: 22px;">PitStop<span class="brand-dot">.</span></div>
+
+    <div id="login-view">
+      <div class="field">
+        <label class="field-label" for="login-username">Username</label>
+        <input id="login-username" autocomplete="username">
+      </div>
+      <div class="field">
+        <label class="field-label" for="login-password">Password</label>
+        <input id="login-password" type="password" autocomplete="current-password">
+      </div>
+      <button class="btn-block" id="login-submit">Log in</button>
+      <p id="login-error" class="notice bad hidden"></p>
+    </div>
+
+  </div>
+</div>
+
+<div class="app hidden" id="app-root">
+
+  <!-- ================= Top bar ================= -->
+  <header class="topbar">
+    <div class="brand">PitStop<span class="brand-dot">.</span></div>
+    <span class="pill hidden" id="topbar-status"></span>
+  </header>
+
+  <!-- =========================================================
+       Garage - three levels deep: all bikes -> one bike's parts
+       -> one part. Only one of these three is visible at a time.
+       ========================================================= -->
+  <section id="screen-garage" class="screen active">
+
+    <!-- Level 1: every bike with its health at a glance. -->
+    <div id="garage-list-view">
+      <div class="page-head">
+        <div class="eyebrow">Your garage</div>
+        <div class="h1" id="garage-title"></div>
+        <div class="accent-line" id="garage-subtitle"></div>
+        <div class="sub row-between hidden" id="garage-sync-row" style="margin-top: 6px;">
+          <span id="garage-sync-text"></span>
+          <button class="btn-link" id="garage-sync-link">Sync now</button>
+        </div>
+      </div>
+
+      <div id="garage-bike-list"></div>
+
+      <div id="garage-empty" class="hidden">
+        <div class="empty">No bikes yet.</div>
+        <button class="btn-block" data-goto="settings">Add your first bike</button>
+      </div>
+    </div>
+
+    <!-- Level 2: the components of the bike you tapped. -->
+    <div id="garage-bike-view" class="hidden">
+      <button class="btn-back" id="back-to-garage">← Garage</button>
+
+      <div class="page-head row-between">
+        <div class="with-icon" style="min-width:0;">
+          <img id="bike-view-icon" alt="" style="width:32px;height:32px;object-fit:contain;flex-shrink:0;">
+          <div style="min-width:0;">
+            <div class="h2" id="bike-view-name"></div>
+            <div class="sub" id="bike-view-sub"></div>
+          </div>
+        </div>
+        <span class="pill" id="bike-view-pill"></span>
+      </div>
+
+      <div id="bike-alert-list"></div>
+
+      <span class="eyebrow section-label">Components</span>
+      <div id="parts-list"></div>
+
+      <button class="btn-ghost btn-block" id="toggle-component-form">+ Add a component</button>
+
+      <div id="component-form" class="card hidden" style="margin-top: 12px;">
+        <div class="field">
+          <label class="field-label" for="preset-select">Preset</label>
+          <select id="preset-select"></select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="component-name">Name</label>
+          <input id="component-name" placeholder="Brakes">
+        </div>
+        <div class="field">
+          <label class="field-label" for="component-spec">Manufacturer / model / version (optional)</label>
+          <input id="component-spec" placeholder="Shimano GRX400">
+        </div>
+        <div id="preset-tasks" class="hint"></div>
+        <button class="btn-block" id="save-component" style="margin-top: 14px;">Add component</button>
+        <p class="hint">A preset comes with the jobs that part usually needs, each on its own schedule - you can edit, remove or add to them afterwards. Pick "Custom" to start empty.</p>
+      </div>
+
+      <span class="eyebrow section-label" style="margin-top: 20px;">Edit bike</span>
+      <div class="card">
+        <div class="field">
+          <label class="field-label" for="bike-edit-name">Name</label>
+          <input id="bike-edit-name">
+        </div>
+        <div class="field">
+          <label class="field-label" for="bike-edit-brand">Brand (optional)</label>
+          <input id="bike-edit-brand">
+        </div>
+        <div class="field">
+          <label class="field-label">Icon</label>
+          <div class="icon-pick" id="bike-edit-icons"></div>
+        </div>
+        <button class="btn-block" id="save-bike-edit">Save changes</button>
+      </div>
+
+      <button class="btn-ghost btn-block" id="delete-bike" style="margin-top: 20px;">🗑 Delete bike</button>
+    </div>
+
+    <!-- Level 3: one component, listing its maintenance tasks. Built in JavaScript. -->
+    <div id="garage-component-view" class="hidden"></div>
+
+    <!-- Level 4: one task in detail - its schedule, history and edit form. -->
+    <div id="garage-task-view" class="hidden"></div>
+  </section>
+
+  <!-- ================= Rides ================= -->
+  <section id="screen-rides" class="screen">
+    <div class="page-head row-between">
+      <div>
+        <div class="h2">Rides</div>
+        <div class="sub" id="rides-subtitle"></div>
+      </div>
+      <button class="btn-sm" id="toggle-ride-form">+ Add</button>
+    </div>
+
+    <div class="sub row-between hidden" id="rides-sync-row" style="margin-bottom: 14px;">
+      <span id="rides-sync-text"></span>
+      <button class="btn-link" id="rides-sync-link">Sync now</button>
+    </div>
+
+    <div id="ride-form" class="card hidden" style="margin-bottom: 16px;">
+      <div class="field">
+        <label class="field-label" for="ride-bike">Bike</label>
+        <select id="ride-bike"></select>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="ride-distance">Distance (km)</label>
+          <input id="ride-distance" type="number" min="0" step="0.1" placeholder="42">
+        </div>
+        <div class="field">
+          <label class="field-label" for="ride-hours">Moving time (h)</label>
+          <input id="ride-hours" type="number" min="0" step="0.1" placeholder="optional">
+        </div>
+      </div>
+      <div class="field">
+        <label class="field-label" for="ride-trail">Trail / route (optional)</label>
+        <input id="ride-trail" placeholder="Hometrail loop">
+      </div>
+      <div class="field">
+        <label class="field-label" for="ride-date">Date</label>
+        <input id="ride-date" type="date">
+      </div>
+      <button class="btn-block" id="save-ride">Log ride</button>
+      <p class="hint">Logging a ride ages every task on that bike. Moving time is only needed if you track anything by riding hours (suspension services, usually) - Strava imports fill it in for you.</p>
+    </div>
+
+    <div class="filters">
+      <div class="field">
+        <label class="field-label" for="filter-bike">Bike</label>
+        <select id="filter-bike"></select>
+      </div>
+      <div class="field">
+        <label class="field-label" for="filter-period">Period</label>
+        <select id="filter-period">
+          <option value="all">All time</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="year">This year</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="rides-list"></div>
+  </section>
+
+  <!-- ================= Settings ================= -->
+  <section id="screen-settings" class="screen">
+    <div class="page-head row-between">
+      <div class="h2">Settings</div>
+    </div>
+
+    <div class="card row-between" style="margin-bottom: 12px;">
+      <div>
+        <div class="eyebrow">Logged in as</div>
+        <div style="font-weight: 700;" id="settings-username"></div>
+      </div>
+      <button class="btn-link" id="logout-button">Log out</button>
+    </div>
+
+    <button class="btn-ghost btn-block" id="toggle-password-form" style="margin-bottom: 12px;">
+      Change password
+    </button>
+    <div id="password-form" class="card hidden" style="margin-bottom: 12px;">
+      <div class="field">
+        <label class="field-label" for="current-password">Current password</label>
+        <input id="current-password" type="password" autocomplete="current-password">
+      </div>
+      <div class="field">
+        <label class="field-label" for="new-password">New password</label>
+        <input id="new-password" type="password" autocomplete="new-password">
+      </div>
+      <div class="field">
+        <label class="field-label" for="confirm-password">Confirm new password</label>
+        <input id="confirm-password" type="password" autocomplete="new-password">
+      </div>
+      <button class="btn-block" id="change-password-button">Change password</button>
+      <p class="hint">At least 8 characters. Signs you out of any other device you're logged into - not this one.</p>
+      <p id="password-message" class="notice hidden"></p>
+    </div>
+
+    <span class="eyebrow section-label" style="margin-top: 0;">Strava sync</span>
+    <div class="card">
+
+      <!-- State 1: no API credentials in .env yet. -->
+      <div id="strava-setup" class="hidden">
+        <div class="sub">Not set up yet. This is a one-time thing:</div>
+        <ol class="setup-steps">
+          <li>Open <a href="https://www.strava.com/settings/api" target="_blank" rel="noopener">strava.com/settings/api</a> and create an application.</li>
+          <li>Set <strong>Authorization Callback Domain</strong> to exactly <code>localhost</code>.</li>
+          <li>Copy <code>.env.example</code> to <code>.env</code> and paste in your Client ID and Client Secret.</li>
+          <li>Restart the server, then reload this page.</li>
+        </ol>
+      </div>
+
+      <!-- State 2: credentials found, but the account isn't connected yet. -->
+      <div id="strava-connect" class="hidden">
+        <div class="sub" style="margin-bottom: 16px;">Connect your Strava account to import rides instead of typing them in.</div>
+        <button class="btn-strava btn-block" id="strava-connect-button">Connect with Strava</button>
+      </div>
+
+      <!-- State 3: connected. -->
+      <div id="strava-connected" class="hidden">
+        <div class="row-between" style="margin-bottom: 4px;">
+          <div>
+            <div class="eyebrow">Connected as</div>
+            <div style="font-weight: 700;" id="strava-athlete"></div>
+          </div>
+          <button class="btn-link" id="strava-disconnect">Disconnect</button>
+        </div>
+
+        <span class="eyebrow section-label">Match your bikes</span>
+        <div id="gear-list"></div>
+        <p class="hint">Pick which PitStop bike each Strava bike is. Rides on an unmatched bike are ignored.</p>
+
+        <span class="eyebrow section-label">Import rides</span>
+        <div class="field">
+          <label class="field-label" for="sync-since">Import rides from</label>
+          <input id="sync-since" type="date">
+        </div>
+        <button class="btn-block" id="sync-now">Sync now</button>
+        <p class="hint">
+          Indoor and trainer rides are skipped, since they don't wear your tires or brakes.
+          Syncing the same period twice never counts a ride twice.
+        </p>
+      </div>
+
+      <p id="strava-message" class="notice hidden"></p>
+    </div>
+
+    <span class="eyebrow section-label">Bikes</span>
+    <div class="card">
+      <div id="bike-list" style="margin-bottom: 14px;"></div>
+
+      <button class="btn-ghost btn-block" id="toggle-bike-form">+ Add a bike</button>
+
+      <div id="bike-form" class="hidden" style="margin-top: 14px;">
+        <div class="field">
+          <label class="field-label" for="bike-name">Name</label>
+          <input id="bike-name" placeholder="Trail hardtail">
+        </div>
+        <div class="field">
+          <label class="field-label" for="bike-brand">Brand (optional)</label>
+          <input id="bike-brand" placeholder="Canyon">
+        </div>
+        <div class="field">
+          <label class="field-label" for="bike-template-select">Bike type</label>
+          <select id="bike-template-select">
+            <option value="">Custom (start empty)</option>
+          </select>
+        </div>
+        <div id="bike-template-preview" class="hint template-preview"></div>
+
+        <div id="bike-service-date-field" class="field hidden" style="margin-top: 12px;">
+          <label class="field-label" for="bike-service-date">Date bought / last full service (optional)</label>
+          <input id="bike-service-date" type="date">
+          <p class="hint">Used as the starting point for every task above - if any of them were actually done more recently (or longer ago), correct just that task afterwards.</p>
+        </div>
+
+        <button class="btn-block" id="save-bike" style="margin-top: 14px;">Save bike</button>
+        <p class="hint">Picking a bike type pre-fills its usual components and maintenance tasks - you can edit, remove or add to any of them afterwards.</p>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- ================= Bottom tab bar ================= -->
+<nav class="tabbar hidden" id="tabbar">
+  <div class="tabbar-inner">
+    <button class="tab active" data-tab="garage"><span class="tab-icon">🏠</span>Garage</button>
+    <button class="tab" data-tab="rides"><span class="tab-icon">🚵</span>Rides</button>
+    <button class="tab" data-tab="settings"><span class="tab-icon">⚙️</span>Settings</button>
+  </div>
+</nav>
+
+<!-- ================= Popup (generic engine; see openPopup() in script) ================= -->
+<div class="popup-overlay hidden" id="popup-overlay">
+  <div class="popup-card card">
+    <button class="popup-close" id="popup-close" aria-label="Close">✕</button>
+    <div class="popup-icon hidden" id="popup-icon"></div>
+    <h3 class="popup-title" id="popup-title"></h3>
+    <div class="popup-body" id="popup-body"></div>
+    <div class="popup-actions" id="popup-actions"></div>
+    <label class="checkbox-row popup-dontshow hidden" id="popup-dontshow-row">
+      <input type="checkbox" id="popup-dontshow-checkbox">
+      Don't show this again
+    </label>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   PitStop frontend - plain JavaScript, no libraries.
+
+   Three tabs, one <section> each. Only the active section is displayed; the
+   page never reloads. Whenever data changes we re-fetch and redraw, so what
+   you see always comes from the database rather than from local guesswork.
+
+   The Garage tab is a drill-down rather than a dropdown: all bikes ->
+   one bike's components -> one component. Rides are shown across all bikes
+   at once, with filters, so there is no "current bike" mode to keep track of.
+   ========================================================================= */
+
+/* The interval types a task can be scheduled by, in the order they are shown.
+   `field` is the column the API expects; `kind` is what comes back inside a
+   task's `progress` entries. A task may combine any number of these and falls
+   due on whichever runs out first - see add_task_status in main.py. */
+const INTERVAL_KINDS = [
+  { kind: "km",     field: "interval_km",     label: "Distance",   unit: "km",     placeholder: "2000", step: "50" },
+  { kind: "hours",  field: "interval_hours",  label: "Ride hours", unit: "h",      placeholder: "60",   step: "5"  },
+  { kind: "rides",  field: "interval_rides",  label: "Rides",      unit: "rides",  placeholder: "20",   step: "1"  },
+  { kind: "months", field: "interval_months", label: "Calendar",   unit: "months", placeholder: "6",    step: "1"  }
+];
+
+/* Quick-fill presets for the "add component" form. Each brings the jobs that
+   part actually needs, on the schedules they actually run on - which is the
+   whole point of a part having several tasks: brake fluid ages on the
+   calendar, pads wear by distance, and rotors are simply looked at. */
+const PRESETS = [
+  { label: "Custom (start empty)", name: "", tasks: [] },
+  { label: "Chain", name: "Chain", tasks: [
+    { name: "Replace", interval_km: 2000, avg_cost_eur: 45 },
+    { name: "Wear check (gauge)", interval_km: 500 }
+  ]},
+  { label: "Brakes", name: "Brakes", tasks: [
+    { name: "Bleed", interval_months: 12, interval_hours: 100, avg_cost_eur: 30 },
+    { name: "Pad wear inspection", interval_km: 500 },
+    { name: "Rotor thickness check", interval_km: 2000 },
+    { name: "Replace pads", condition_based: true, avg_cost_eur: 35 }
+  ]},
+  { label: "Drivetrain / Cassette", name: "Drivetrain / Cassette", tasks: [
+    { name: "Replace cassette", interval_km: 4000, avg_cost_eur: 80 },
+    { name: "Clean & lube", interval_rides: 5 },
+    { name: "Derailleur indexing", interval_months: 3 }
+  ]},
+  { label: "Fork", name: "Fork", tasks: [
+    { name: "Lower leg service", interval_hours: 50, interval_months: 6, avg_cost_eur: 120 },
+    { name: "Full damper service", interval_hours: 200, interval_months: 24, avg_cost_eur: 250 },
+    { name: "Wipe stanchions & check pressure", interval_rides: 3 }
+  ]},
+  { label: "Rear Shock / Damper", name: "Rear Shock / Damper", tasks: [
+    { name: "Air can service", interval_hours: 50, interval_months: 6, avg_cost_eur: 120 },
+    { name: "Full damper service", interval_hours: 200, interval_months: 24, avg_cost_eur: 250 }
+  ]},
+  { label: "Tires", name: "Tires", tasks: [
+    { name: "Replace", interval_km: 3000, avg_cost_eur: 60 },
+    { name: "Tread & sidewall check", condition_based: true },
+    { name: "Sealant top-up", interval_months: 4 }
+  ]},
+  { label: "Wheels / Hubs", name: "Wheels / Hubs", tasks: [
+    { name: "Spoke tension check", interval_km: 1000 },
+    { name: "Hub bearing service", interval_km: 5000, interval_months: 12, avg_cost_eur: 70 }
+  ]}
+];
+
+// Component names are free text, so we guess an icon from the name. Files
+// live under /static/icons (see templates/README.md's note on the same
+// style being used for bike-type icons). First pattern that matches wins;
+// anything unrecognised gets a generic fallback icon rather than nothing.
+const ICON_BASE = "/static/icons/";
+const ICONS = [
+  [/dropper/i,              "dropper_post.png"],
+  [/chain(?!ring)/i,        "bicycle_chain.png"],
+  [/v-?brake|rim.?brake/i,  "v-brakes.png"],
+  [/brake|pad|rotor/i,      "disc-brake-2.png"],
+  [/cassette/i,             "cassette.png"],
+  [/drivetrain|chainring|derailleur/i, "drive_drain_front.png"],
+  [/fork/i,                 "bicycle-fork.png"],
+  // A pivot is a bearing first and foremost - checked before the
+  // shock/suspension pattern below so "Suspension Pivot Bearings" doesn't
+  // get the shock icon instead.
+  [/pivot/i,                "bottom_bracket_bearing.png"],
+  [/shock|damper|suspension/i, "rear_shock.png"],
+  [/bottom bracket|\bbb\b/i, "bottom_bracket_bearing.png"],
+  [/headset/i,               "headset.svg"],
+  [/tire|tyre/i,             "tire.png"],
+  [/wheel|hub/i,             "wheel_hubs.png"],
+  [/cable|housing|bar tape/i, "cable_housing.png"]
+];
+const FALLBACK_ICON = "generic-component.svg";
+
+// The backend's status values, in the words the UI shows. "monitor" is a
+// condition-based task: nothing to count down, just something to keep an eye on.
+const STATUS_LABELS = { ok: "Good", due_soon: "Due soon", overdue: "Overdue", monitor: "Monitor" };
+
+function iconFor(name) {
+  for (const [pattern, file] of ICONS) {
+    if (pattern.test(name)) return ICON_BASE + file;
+  }
+  return ICON_BASE + FALLBACK_ICON;
+}
+
+// The fixed set of bike-type icons - offered as buttons in the "Edit bike"
+// form (see renderBikeEditIcons) and kept in sync by hand with
+// BIKE_ICON_CHOICES in main.py, which is what actually enforces this set.
+const BIKE_ICON_CHOICES = [
+  { file: "mountain-bike.png", label: "Mountain" },
+  { file: "gravel_road_bike.png", label: "Gravel / Road" },
+  { file: "citybike.png", label: "City" }
+];
+
+// A bike with no icon set yet (predates the column, or was never given one)
+// still needs *something* to show rather than a broken image.
+function bikeIconSrc(bike) {
+  return ICON_BASE + (bike.icon || "citybike.png");
+}
+
+// Shorthand for document.getElementById - used all over this file.
+function el(id) {
+  return document.getElementById(id);
+}
+
+// "1240" -> "1,240"
+function formatKm(value) {
+  return Math.round(value).toLocaleString();
+}
+
+/* Write an amount in the units of one interval type: 1240 km, 12.5 h, 7 rides,
+   3.4 months. Under a month, days read better than "0.4 months". */
+function formatAmount(kind, value) {
+  if (kind === "km")    return formatKm(value) + " km";
+  if (kind === "hours") return (Math.round(value * 10) / 10) + " h";
+  if (kind === "rides") {
+    const rides = Math.round(value);
+    return rides + (rides === 1 ? " ride" : " rides");
+  }
+  // months
+  if (value < 1) {
+    const days = Math.max(Math.round(value * 30.44), 0);
+    return days + (days === 1 ? " day" : " days");
+  }
+  const months = Math.round(value * 10) / 10;
+  return months + (months === 1 ? " month" : " months");
+}
+
+// "340 km left" / "12 days over" - said in whichever unit is running out first.
+function taskRemainingText(task) {
+  if (!task.limiting) return "No schedule - inspect now and then";
+  const left = task.limiting.remaining;
+  return left >= 0
+    ? formatAmount(task.limiting.kind, left) + " left"
+    : formatAmount(task.limiting.kind, -left) + " over";
+}
+
+// "every 2000 km" / "every 100 h or 12 months" - a task's schedule in one line.
+function scheduleText(task) {
+  if (task.condition_based) return "When it needs it";
+  const parts = INTERVAL_KINDS
+    .filter(function (meta) { return task[meta.field]; })
+    .map(function (meta) { return formatAmount(meta.kind, task[meta.field]); });
+  return parts.length ? "Every " + parts.join(" or ") : "No schedule";
+}
+
+// The tasks of a component that want doing something, worst first.
+function tasksNeedingAttention(component) {
+  return (component.tasks || [])
+    .filter(function (task) { return task.status !== "ok"; })
+    .sort(function (a, b) {
+      return (b.percent_used === null ? -1 : b.percent_used) -
+             (a.percent_used === null ? -1 : a.percent_used);
+    });
+}
+
+// "1 part needs attention" / "3 parts need attention"
+function partsNeeding(count) {
+  return count === 1 ? "1 part needs attention" : count + " parts need attention";
+}
+
+/* -------------------------------------------------------------------------
+   Tiny fetch helpers
+   ------------------------------------------------------------------------- */
+
+// Turn a failed response into an Error carrying the message the API sent.
+// FastAPI puts human-readable errors in a "detail" field, and the Strava
+// endpoints use that to explain things like "Strava is not connected yet".
+async function toError(response) {
+  let detail = "Request failed: " + response.status;
+  try {
+    const body = await response.json();
+    if (body && body.detail) detail = body.detail;
+  } catch (ignored) {
+    // Response wasn't JSON - keep the generic message.
+  }
+  const error = new Error(detail);
+  // Callers that load data after the page is already up (see refresh()) use
+  // this to tell "your session died, go back to login" apart from an
+  // ordinary failure - the login form's own 401s never reach that code, so
+  // this doesn't interfere with showing "wrong password" inline.
+  error.status = response.status;
+  return error;
+}
+
+async function getJSON(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw await toError(response);
+  return response.json();
+}
+
+async function postJSON(url, body) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) throw await toError(response);
+  return response.json();
+}
+
+async function patchJSON(url, body) {
+  const response = await fetch(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (!response.ok) throw await toError(response);
+  return response.json();
+}
+
+async function deleteJSON(url) {
+  const response = await fetch(url, { method: "DELETE" });
+  if (!response.ok) throw await toError(response);
+  return response.json();
+}
+
+/* -------------------------------------------------------------------------
+   Popup engine (generic - the install prompt below is its first user; a
+   later product-announcement popup reuses the same openPopup()/closePopup()
+   rather than growing its own overlay).
+
+   Dismissal is "forever, by id" and lives in localStorage so it survives a
+   reload - see popupDismissedForever()/dismissPopupForever(). Closing via
+   the X or an action that doesn't call dismissPopupForever() only hides the
+   popup for the current page load; it can come back on a later visit.
+   ------------------------------------------------------------------------- */
+
+const POPUP_DISMISSED_KEY = "pitstop-popups-dismissed";
+
+function popupDismissedForever(id) {
+  try {
+    const dismissed = JSON.parse(localStorage.getItem(POPUP_DISMISSED_KEY) || "[]");
+    return dismissed.indexOf(id) !== -1;
+  } catch (ignored) {
+    return false;
+  }
+}
+
+function dismissPopupForever(id) {
+  try {
+    const dismissed = JSON.parse(localStorage.getItem(POPUP_DISMISSED_KEY) || "[]");
+    if (dismissed.indexOf(id) === -1) dismissed.push(id);
+    localStorage.setItem(POPUP_DISMISSED_KEY, JSON.stringify(dismissed));
+  } catch (ignored) {
+    // Private browsing / storage disabled - the popup just reappears next visit.
+  }
+}
+
+// opts: { id, icon, title, bodyHtml, actions, allowDontShowAgain }
+//   actions: array of { label, className, onClick }. onClick runs before the
+//   popup closes; return false from it to keep the popup open.
+function openPopup(opts) {
+  el("popup-icon").textContent = opts.icon || "";
+  el("popup-icon").classList.toggle("hidden", !opts.icon);
+  el("popup-title").textContent = opts.title;
+  el("popup-body").innerHTML = opts.bodyHtml;
+
+  const actionsEl = el("popup-actions");
+  actionsEl.innerHTML = "";
+  (opts.actions || []).forEach(function (action) {
+    const button = document.createElement("button");
+    button.textContent = action.label;
+    button.className = action.className || "btn-block";
+    button.addEventListener("click", function () {
+      const keepOpen = action.onClick ? action.onClick() : undefined;
+      if (keepOpen !== false) closePopup();
+    });
+    actionsEl.appendChild(button);
+  });
+
+  const allowDontShowAgain = opts.allowDontShowAgain !== false;
+  el("popup-dontshow-row").classList.toggle("hidden", !allowDontShowAgain);
+  el("popup-dontshow-checkbox").checked = false;
+
+  currentPopupId = opts.id;
+  el("popup-overlay").classList.remove("hidden");
+}
+
+function closePopup() {
+  if (currentPopupId && el("popup-dontshow-checkbox").checked) {
+    dismissPopupForever(currentPopupId);
+  }
+  currentPopupId = null;
+  el("popup-overlay").classList.add("hidden");
+}
+
+/* -------------------------------------------------------------------------
+   Login
+
+   There is a single account (see PITSTOP_USERNAME / set_password.py).
+   The login screen sits outside #app-root/#tabbar, which both start
+   hidden, so nothing about your data ever renders before we've confirmed
+   there's a valid session.
+   ------------------------------------------------------------------------- */
+
+function showLoginScreen() {
+  el("login-screen").classList.remove("hidden");
+  el("app-root").classList.add("hidden");
+  el("tabbar").classList.add("hidden");
+}
+
+function showApp() {
+  el("login-screen").classList.add("hidden");
+  el("app-root").classList.remove("hidden");
+  el("tabbar").classList.remove("hidden");
+}
+
+function applyCurrentUser(me) {
+  currentUsername = me.username;
+  el("settings-username").textContent = me.username;
+}
+
+function loginError(text) {
+  const box = el("login-error");
+  box.textContent = text;
+  box.classList.toggle("hidden", !text);
+}
+
+// Called once on page load. Returns whether you're already logged in.
+async function checkLogin() {
+  try {
+    const me = await getJSON("/api/auth/me");
+    applyCurrentUser(me);
+    showApp();
+    return true;
+  } catch (error) {
+    showLoginScreen();
+    return false;
+  }
+}
+
+async function doLogin() {
+  const username = el("login-username").value.trim();
+  const password = el("login-password").value;
+
+  if (!username || !password) {
+    loginError("Please enter your username and password.");
+    return;
+  }
+
+  const button = el("login-submit");
+  button.disabled = true;
+  try {
+    const me = await postJSON("/api/auth/login", { username: username, password: password });
+    applyCurrentUser(me);
+    el("login-password").value = "";
+    loginError("");
+    showApp();
+    await bootApp();
+  } catch (error) {
+    loginError(error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function logout() {
+  await postJSON("/api/auth/logout", {});
+  // A full reload is the simplest correct way to clear every in-memory bit
+  // of state (allBikes, currentComponents, the drilled-into bike, ...) and
+  // land back on a clean login screen.
+  window.location.href = "/";
+}
+
+function passwordMessage(text, kind) {
+  const box = el("password-message");
+  box.textContent = text;
+  box.className = "notice" + (kind ? " " + kind : "");
+  box.classList.toggle("hidden", !text);
+}
+
+async function changePassword() {
+  const current = el("current-password").value;
+  const next = el("new-password").value;
+  const confirm = el("confirm-password").value;
+
+  if (!current || !next) {
+    passwordMessage("Please fill in both password fields.", "bad");
+    return;
+  }
+  if (next.length < 8) {
+    passwordMessage("New password must be at least 8 characters.", "bad");
+    return;
+  }
+  if (next !== confirm) {
+    passwordMessage("New passwords don't match.", "bad");
+    return;
+  }
+
+  try {
+    await postJSON("/api/auth/change-password", {
+      current_password: current,
+      new_password: next
+    });
+    el("current-password").value = "";
+    el("new-password").value = "";
+    el("confirm-password").value = "";
+    passwordMessage("Password changed.", "good");
+  } catch (error) {
+    passwordMessage(error.message, "bad");
+  }
+}
+
+/* -------------------------------------------------------------------------
+   Shared state
+
+   `allBikes` comes from /api/bikes and already carries each bike's health
+   summary. `currentComponents` carries each component's tasks nested inside
+   it, so drilling down never needs another request.
+
+   `openBikeId` / `openComponentId` / `openTaskId` are how far the Garage is
+   drilled in (null = not that deep). They're remembered rather than read off
+   the DOM so that refresh() can redraw whatever you're looking at after any
+   change - completing a task ages nothing else, but logging a ride does.
+   ------------------------------------------------------------------------- */
+
+let allBikes = [];
+let allRides = [];
+let openBikeId = null;
+let openComponentId = null;
+let openTaskId = null;
+let currentComponents = [];
+let stravaConnected = false;
+let currentUsername = null;
+let currentPopupId = null;
+
+function bikeById(id) {
+  return allBikes.find(function (bike) { return String(bike.id) === String(id); });
+}
+
+function bikeLabel(bike) {
+  return bike.brand ? bike.name + " (" + bike.brand + ")" : bike.name;
+}
+
+/* -------------------------------------------------------------------------
+   Navigation: tabs, and the three levels inside the Garage tab
+   ------------------------------------------------------------------------- */
+
+function switchTab(name) {
+  document.querySelectorAll(".screen").forEach(function (screen) {
+    screen.classList.toggle("active", screen.id === "screen-" + name);
+  });
+  document.querySelectorAll(".tab").forEach(function (tab) {
+    tab.classList.toggle("active", tab.dataset.tab === name);
+  });
+  window.scrollTo(0, 0);
+}
+
+const GARAGE_VIEWS = {
+  list: "garage-list-view",
+  bike: "garage-bike-view",
+  component: "garage-component-view",
+  task: "garage-task-view"
+};
+
+function showGarageView(which) {
+  Object.keys(GARAGE_VIEWS).forEach(function (key) {
+    el(GARAGE_VIEWS[key]).classList.toggle("hidden", key !== which);
+  });
+  window.scrollTo(0, 0);
+}
+
+// Back out to the full bike list. Nothing is "selected" at this level.
+function showGarageList() {
+  openBikeId = null;
+  openComponentId = null;
+  openTaskId = null;
+  currentComponents = [];
+  showGarageView("list");
+}
+
+// Drill into one bike: fetch its components (tasks included), then show them.
+async function openBike(bikeId) {
+  openBikeId = bikeId;
+  openComponentId = null;
+  openTaskId = null;
+  el("component-form").classList.add("hidden");
+  await loadComponents();
+  showGarageView("bike");
+}
+
+// The component / task currently drilled into, straight out of the last
+// fetch - so they always show freshly computed numbers, never a stale copy.
+function currentComponent() {
+  return currentComponents.find(function (c) { return c.id === openComponentId; });
+}
+
+function currentTask() {
+  const component = currentComponent();
+  if (!component) return null;
+  return component.tasks.find(function (task) { return task.id === openTaskId; });
+}
+
+/* -------------------------------------------------------------------------
+   Loading
+
+   Bikes (with their summaries) and rides both change whenever anything else
+   does - a logged ride ages parts, a service resets one - so they are always
+   refreshed together.
+   ------------------------------------------------------------------------- */
+
+async function refresh() {
+  let bikes, rides;
+  try {
+    [bikes, rides] = await Promise.all([
+      getJSON("/api/bikes"),
+      getJSON("/api/rides")
+    ]);
+  } catch (error) {
+    if (error.status === 401) {
+      // Session died since the page loaded (expired, or logged out
+      // elsewhere) - go back to the login screen rather than leave the UI
+      // half-drawn with a silent console error.
+      showLoginScreen();
+      return;
+    }
+    throw error;
+  }
+  allBikes = bikes;
+  allRides = rides;
+
+  // The bike we were looking at may have vanished (or never existed).
+  if (openBikeId !== null && !bikeById(openBikeId)) showGarageList();
+
+  el("garage-empty").classList.toggle("hidden", allBikes.length > 0);
+
+  fillBikeSelects();
+  renderTopbar();
+  renderGarageList();
+  renderRides();
+  renderBikeList();
+
+  if (openBikeId !== null) await loadComponents();
+}
+
+async function loadComponents() {
+  currentComponents = await getJSON("/api/bikes/" + openBikeId + "/components");
+  renderBikeView();
+
+  // Redraw the deeper levels too if we're standing on one - and back out
+  // gracefully if what we were looking at has been deleted meanwhile.
+  if (openComponentId !== null) {
+    if (!currentComponent()) {
+      openComponentId = null;
+      openTaskId = null;
+      showGarageView("bike");
+      return;
+    }
+    renderComponentDetail();
+
+    if (openTaskId !== null) {
+      if (!currentTask()) {
+        openTaskId = null;
+        showGarageView("component");
+        return;
+      }
+      renderTaskDetail();
+    }
+  }
+}
+
+function renderTopbar() {
+  const status = el("topbar-status");
+
+  if (allBikes.length === 0) {
+    status.className = "pill hidden";
+    return;
+  }
+
+  const attention = allBikes.reduce(function (sum, bike) {
+    return sum + bike.attention_count;
+  }, 0);
+
+  if (attention > 0) {
+    status.className = "pill attention";
+    status.textContent = attention + " to service";
+  } else {
+    status.className = "pill clear";
+    status.textContent = "All good";
+  }
+}
+
+/* -------------------------------------------------------------------------
+   Garage level 1 - all bikes
+   ------------------------------------------------------------------------- */
+
+function renderGarageList() {
+  el("garage-title").textContent =
+    allBikes.length === 1 ? "1 bike" : allBikes.length + " bikes";
+
+  const totalKm = allBikes.reduce(function (sum, bike) { return sum + bike.total_km; }, 0);
+  const attention = allBikes.reduce(function (sum, bike) { return sum + bike.attention_count; }, 0);
+  el("garage-subtitle").textContent =
+    formatKm(totalKm) + " km tracked" + (attention > 0 ? " · " + partsNeeding(attention) : "");
+
+  const list = el("garage-bike-list");
+  list.innerHTML = "";
+  allBikes.forEach(function (bike) {
+    list.appendChild(renderBikeCard(bike));
+  });
+}
+
+function formatRelativeTime(value) {
+  if (!value) return null;
+  const date = parseServerTimestamp(value);
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return minutes + " min ago";
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + " hr ago";
+  return date.toISOString().slice(0, 10);
+}
+
+// Garage and Rides each have their own "Last synced: X · Sync now" row
+// (ids prefixed "garage-"/"rides-") - this fills in one of them.
+function updateSyncStatusRow(prefix, status) {
+  const row = el(prefix + "-sync-row");
+  if (!status.connected) {
+    row.classList.add("hidden");
+    return;
+  }
+  row.classList.remove("hidden");
+  el(prefix + "-sync-text").textContent =
+    "Last synced: " + (formatRelativeTime(status.last_synced_at) || "Never");
+}
+
+// Keeps both pages' "Last synced" lines in sync with Strava status -
+// called from loadStrava() at every exit point (covers boot, connect,
+// disconnect) and from refreshStravaStatus() (covers all sync paths).
+// Hidden for a household member who hasn't connected Strava.
+function renderGarageSyncStatus(status) {
+  updateSyncStatusRow("garage", status);
+  updateSyncStatusRow("rides", status);
+}
+
+function renderBikeCard(bike) {
+  const card = document.createElement("button");
+  card.className = "bike";
+
+  // A bike with no parts yet has no health to show, so its bar stays empty.
+  const status = bike.worst_status || "ok";
+
+  card.innerHTML =
+    '<div class="part-head">' +
+      '<div class="part-id">' +
+        '<img class="part-icon" alt="">' +
+        '<div style="min-width:0;">' +
+          '<div class="part-name"></div>' +
+          '<div class="part-meta"></div>' +
+        '</div>' +
+      '</div>' +
+      '<span class="pill"></span>' +
+    '</div>' +
+    '<div class="bar"><div class="bar-fill fill-' + status + '" ' +
+      'style="width:' + Math.min(bike.worst_percent, 100) + '%"></div></div>' +
+    '<div class="bike-foot ' + status + '"></div>';
+
+  // textContent, not innerHTML - a bike named "R&D <test>" must not break the page.
+  card.querySelector(".part-icon").src = bikeIconSrc(bike);
+  card.querySelector(".part-name").textContent = bike.name;
+  card.querySelector(".part-meta").textContent = [
+    bike.brand,
+    formatKm(bike.total_km) + " km",
+    bike.component_count === 1 ? "1 part" : bike.component_count + " parts"
+  ].filter(Boolean).join(" · ");
+
+  const pill = card.querySelector(".pill");
+  if (bike.component_count === 0) {
+    pill.className = "pill neutral";
+    pill.textContent = "No parts";
+  } else if (bike.overdue_count > 0 || bike.attention_count > bike.monitor_count) {
+    pill.className = "pill attention";
+    pill.textContent = bike.attention_count + " to service";
+  } else if (bike.attention_count > 0) {
+    // Only condition-based tasks are asking for anything - worth a look, but
+    // nothing here is actually overdue, so it doesn't get the red treatment.
+    pill.className = "pill watch";
+    pill.textContent = "Check " + bike.monitor_count;
+  } else {
+    pill.className = "pill clear";
+    pill.textContent = "All good";
+  }
+
+  // Name the job, not just the part: "Brakes" is not actionable, "Brakes ·
+  // Bleed" tells you what to put on Saturday's list.
+  card.querySelector(".bike-foot").textContent = bike.worst_name
+    ? "Next up: " + bike.worst_name +
+      (bike.worst_task_name ? " · " + bike.worst_task_name : "") +
+      (bike.worst_status === "monitor" ? "" : " · " + Math.round(bike.worst_percent) + "%")
+    : "No components tracked yet";
+
+  card.addEventListener("click", function () { openBike(bike.id); });
+  return card;
+}
+
+/* -------------------------------------------------------------------------
+   "Edit bike" icon picker - a row of buttons, one per BIKE_ICON_CHOICES
+   entry. Tracks the in-progress selection in bikeEditIcon until Save is
+   clicked (see saveBikeEdit); renderBikeView resets it to the bike's saved
+   icon every time the view is (re)drawn.
+   ------------------------------------------------------------------------- */
+
+let bikeEditIcon = null;
+
+function renderBikeEditIcons(selected) {
+  bikeEditIcon = selected || null;
+
+  const box = el("bike-edit-icons");
+  box.innerHTML = "";
+  BIKE_ICON_CHOICES.forEach(function (choice) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "icon-pick-btn" + (choice.file === bikeEditIcon ? " selected" : "");
+
+    const img = document.createElement("img");
+    img.src = ICON_BASE + choice.file;
+    img.alt = "";
+    btn.appendChild(img);
+
+    const label = document.createElement("span");
+    label.textContent = choice.label;
+    btn.appendChild(label);
+
+    btn.addEventListener("click", function () {
+      bikeEditIcon = choice.file;
+      box.querySelectorAll(".icon-pick-btn").forEach(function (other) {
+        other.classList.toggle("selected", other === btn);
+      });
+    });
+
+    box.appendChild(btn);
+  });
+}
+
+async function saveBikeEdit() {
+  const name = el("bike-edit-name").value.trim();
+  if (!name) {
+    alert("Please give the bike a name.");
+    return;
+  }
+
+  await patchJSON("/api/bikes/" + openBikeId, {
+    name: name,
+    brand: el("bike-edit-brand").value.trim() || null,
+    icon: bikeEditIcon
+  });
+
+  await refresh();
+}
+
+/* -------------------------------------------------------------------------
+   Garage level 2 - the components of one bike
+   ------------------------------------------------------------------------- */
+
+function renderBikeView() {
+  const bike = bikeById(openBikeId);
+  if (!bike) return;
+
+  el("bike-view-icon").src = bikeIconSrc(bike);
+  el("bike-view-name").textContent = bike.name;
+  el("bike-view-sub").textContent = [
+    bike.brand,
+    formatKm(bike.total_km) + " km tracked",
+    bike.ride_count === 1 ? "1 ride" : bike.ride_count + " rides"
+  ].filter(Boolean).join(" · ");
+
+  el("bike-edit-name").value = bike.name;
+  el("bike-edit-brand").value = bike.brand || "";
+  renderBikeEditIcons(bike.icon);
+
+  // Every task that wants something, from any part of this bike, worst first.
+  // This is the list at task level rather than part level on purpose: "brakes
+  // need attention" isn't a to-do, "brakes need bleeding" is.
+  const dueTasks = [];
+  currentComponents.forEach(function (component) {
+    tasksNeedingAttention(component).forEach(function (task) {
+      dueTasks.push({ component: component, task: task });
+    });
+  });
+  dueTasks.sort(function (a, b) {
+    return (b.task.percent_used === null ? -1 : b.task.percent_used) -
+           (a.task.percent_used === null ? -1 : a.task.percent_used);
+  });
+
+  const overdueOrSoon = dueTasks.filter(function (entry) { return entry.task.status !== "monitor"; });
+
+  const pill = el("bike-view-pill");
+  if (currentComponents.length === 0) {
+    pill.className = "pill neutral";
+    pill.textContent = "No parts";
+  } else if (overdueOrSoon.length > 0) {
+    pill.className = "pill attention";
+    pill.textContent = overdueOrSoon.length + " to service";
+  } else if (dueTasks.length > 0) {
+    pill.className = "pill watch";
+    pill.textContent = "Check " + dueTasks.length;
+  } else {
+    pill.className = "pill clear";
+    pill.textContent = "All good";
+  }
+
+  const alerts = el("bike-alert-list");
+  alerts.innerHTML = "";
+  dueTasks.forEach(function (entry) {
+    alerts.appendChild(renderAlert(entry.component, entry.task));
+  });
+
+  renderParts();
+}
+
+function renderAlert(component, task) {
+  const card = document.createElement("div");
+  card.className = "alert " + task.status;
+
+  card.innerHTML =
+    '<div style="min-width:0;">' +
+      '<div class="alert-label ' + task.status + '"></div>' +
+      '<div class="alert-name with-icon"><img class="icon-sm" alt=""><span class="label"></span></div>' +
+      '<div class="alert-why"></div>' +
+    '</div>' +
+    '<button class="btn-sm">Log fix</button>';
+
+  card.querySelector(".alert-label").textContent = STATUS_LABELS[task.status];
+  card.querySelector(".alert-name img").src = iconFor(component.name);
+  card.querySelector(".alert-name .label").textContent = component.name + " · " + task.name;
+  card.querySelector(".alert-why").textContent = task.condition_based
+    ? "Condition-based - have a look next time you're in the shed"
+    : taskRemainingText(task);
+
+  // "Log fix" jumps straight to the task that needs doing.
+  card.querySelector("button").addEventListener("click", function () {
+    showTaskDetail(component.id, task.id);
+  });
+
+  return card;
+}
+
+function renderParts() {
+  const list = el("parts-list");
+  list.innerHTML = "";
+
+  if (currentComponents.length === 0) {
+    list.innerHTML = '<div class="empty">No components yet - add one below (chain, brake pads, ...).</div>';
+    return;
+  }
+
+  currentComponents.forEach(function (component) {
+    list.appendChild(renderPartRow(component));
+  });
+}
+
+function renderPartRow(component) {
+  // A part with no tasks has nothing to be due - it gets a neutral row
+  // rather than a misleading green "all good".
+  const status = component.status || "ok";
+
+  const row = document.createElement("button");
+  row.className = "part";
+
+  row.innerHTML =
+    '<div class="part-head">' +
+      '<div class="part-id">' +
+        '<img class="part-icon" alt="">' +
+        '<div>' +
+          '<div class="part-name"></div>' +
+          '<div class="part-meta"></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="part-status">' +
+        '<div class="part-status-label ' + status + '"></div>' +
+        '<div class="part-meta"></div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="bar"><div class="bar-fill fill-' + status + '" ' +
+      'style="width:' + Math.min(component.percent_used, 100) + '%"></div></div>';
+
+  row.querySelector(".part-icon").src = iconFor(component.name);
+  row.querySelector(".part-name").textContent = component.name;
+  row.querySelector(".part-id .part-meta").textContent =
+    component.task_count === 0
+      ? "No tasks yet"
+      : (component.task_count === 1 ? "1 task" : component.task_count + " tasks") +
+        (component.attention_count > 0 ? " · " + component.attention_count + " needs attention" : "");
+
+  row.querySelector(".part-status-label").textContent =
+    component.status ? STATUS_LABELS[component.status] : "—";
+  // The badge is the worst task's, so the line under it names that task.
+  row.querySelector(".part-status .part-meta").textContent = component.worst_task_name || "";
+
+  row.addEventListener("click", function () { showComponentDetail(component.id); });
+  return row;
+}
+
+async function saveComponent() {
+  const name = el("component-name").value.trim();
+  const spec = el("component-spec").value.trim();
+  const preset = PRESETS[el("preset-select").value];
+
+  if (!name) {
+    alert("Please enter a name for the part.");
+    return;
+  }
+
+  await postJSON("/api/bikes/" + openBikeId + "/components", {
+    name: name,
+    spec: spec || null,
+    // A preset's tasks only apply while its name is still the one it filled
+    // in; rename the part to something else and you get an empty component
+    // to fill in yourself, which is what "Custom" does too.
+    tasks: preset.name === name ? preset.tasks : []
+  });
+
+  el("component-name").value = "";
+  el("component-spec").value = "";
+  el("preset-select").value = "0";
+  renderPresetTasks();
+  el("component-form").classList.add("hidden");
+
+  await refresh();
+}
+
+// Fill the preset dropdown once when the page loads.
+function fillPresets() {
+  const select = el("preset-select");
+  PRESETS.forEach(function (preset, index) {
+    const option = document.createElement("option");
+    option.value = index;              // we look the preset up by its position
+    option.textContent = preset.label;
+    select.appendChild(option);
+  });
+}
+
+// When a preset is chosen, copy its name in and list the tasks it will create.
+function applyPreset() {
+  el("component-name").value = PRESETS[el("preset-select").value].name;
+  renderPresetTasks();
+}
+
+// Show what the chosen preset is about to add, so nothing appears by surprise.
+function renderPresetTasks() {
+  const preset = PRESETS[el("preset-select").value];
+  const box = el("preset-tasks");
+  box.innerHTML = "";
+
+  if (!preset.tasks.length) {
+    box.textContent = "Starts with no tasks - you add them on the part itself.";
+    return;
+  }
+
+  const heading = document.createElement("div");
+  heading.textContent = "Comes with:";
+  box.appendChild(heading);
+
+  const list = document.createElement("ul");
+  list.className = "setup-steps";
+  preset.tasks.forEach(function (task) {
+    const item = document.createElement("li");
+    // textContent throughout - task names are ours here, but this is the same
+    // list markup the custom path will reuse.
+    item.textContent = task.name + " — " + scheduleText(task).toLowerCase();
+    list.appendChild(item);
+  });
+  box.appendChild(list);
+}
+
+/* -------------------------------------------------------------------------
+   Task forms
+
+   The same set of fields appears twice - once to add a task, once to edit one -
+   so both the markup and the reading-back-out live here, keyed by a prefix
+   ("new" / "edit") that keeps the two sets of element ids apart.
+   ------------------------------------------------------------------------- */
+
+function intervalFieldsHtml(prefix) {
+  let html = "";
+  // Two per row, so the four types fit without scrolling on a phone.
+  for (let index = 0; index < INTERVAL_KINDS.length; index += 2) {
+    html += '<div class="field-row">';
+    INTERVAL_KINDS.slice(index, index + 2).forEach(function (meta) {
+      const id = prefix + "-" + meta.kind;
+      html +=
+        '<div class="field">' +
+          '<label class="field-label" for="' + id + '">' + meta.label + ' (' + meta.unit + ')</label>' +
+          '<input id="' + id + '" class="' + prefix + '-interval" type="number" min="0" ' +
+            'step="' + meta.step + '" placeholder="' + meta.placeholder + '">' +
+        '</div>';
+    });
+    html += '</div>';
+  }
+  return html;
+}
+
+function taskFormHtml(prefix, submitLabel) {
+  return (
+    '<div class="field">' +
+      '<label class="field-label" for="' + prefix + '-name">Task</label>' +
+      '<input id="' + prefix + '-name" placeholder="Bleed">' +
+    '</div>' +
+    '<span class="eyebrow">Due after — set any that apply</span>' +
+    '<div style="margin-top:8px;">' + intervalFieldsHtml(prefix) + '</div>' +
+    '<label class="checkbox-row">' +
+      '<input type="checkbox" id="' + prefix + '-condition">' +
+      'No schedule — I check this by eye (e.g. "replace pads when thin")' +
+    '</label>' +
+    '<div class="field-row">' +
+      '<div class="field">' +
+        '<label class="field-label" for="' + prefix + '-cost">Typical cost (EUR)</label>' +
+        '<input id="' + prefix + '-cost" type="number" min="0" step="1" placeholder="optional">' +
+      '</div>' +
+      '<div class="field">' +
+        '<label class="field-label" for="' + prefix + '-last-done">Last done</label>' +
+        '<input id="' + prefix + '-last-done" type="date">' +
+      '</div>' +
+    '</div>' +
+    '<button class="btn-block" id="' + prefix + '-submit">' + submitLabel + '</button>' +
+    '<p class="hint">With several intervals set, the task falls due on whichever is reached first.</p>'
+  );
+}
+
+// A blank input means "not set", not zero - so empty strings become null.
+function numberOrNull(value) {
+  const parsed = parseFloat(value);
+  return isNaN(parsed) ? null : parsed;
+}
+
+// Grey out the interval inputs while "no schedule" is ticked, so the two
+// mutually exclusive halves of the form can't be filled in at the same time.
+function wireConditionToggle(root, prefix) {
+  const checkbox = root.querySelector("#" + prefix + "-condition");
+  function sync() {
+    root.querySelectorAll("." + prefix + "-interval").forEach(function (input) {
+      input.disabled = checkbox.checked;
+      input.style.opacity = checkbox.checked ? ".45" : "1";
+    });
+  }
+  checkbox.addEventListener("change", sync);
+  sync();
+}
+
+// Fill an edit form with what a task currently is.
+function fillTaskForm(root, prefix, task) {
+  root.querySelector("#" + prefix + "-name").value = task.name;
+  INTERVAL_KINDS.forEach(function (meta) {
+    root.querySelector("#" + prefix + "-" + meta.kind).value =
+      task[meta.field] != null ? task[meta.field] : "";
+  });
+  root.querySelector("#" + prefix + "-condition").checked = task.condition_based;
+  root.querySelector("#" + prefix + "-cost").value =
+    task.avg_cost_eur != null ? task.avg_cost_eur : "";
+  root.querySelector("#" + prefix + "-last-done").value =
+    task.last_done_date ? task.last_done_date.slice(0, 10) : "";
+}
+
+/* Read a task form back out into the body the API expects, or return null
+   after explaining what's missing. The rules mirror the backend's (see
+   check_task_schedule in main.py) so a mistake is caught before the round
+   trip - the backend still enforces them, this is just the friendlier half. */
+function readTaskForm(root, prefix) {
+  const name = root.querySelector("#" + prefix + "-name").value.trim();
+  if (!name) {
+    alert("Please give the task a name.");
+    return null;
+  }
+
+  const conditionBased = root.querySelector("#" + prefix + "-condition").checked;
+  const payload = {
+    name: name,
+    condition_based: conditionBased,
+    avg_cost_eur: numberOrNull(root.querySelector("#" + prefix + "-cost").value),
+    last_done_date: root.querySelector("#" + prefix + "-last-done").value || null
+  };
+
+  let hasInterval = false;
+  for (const meta of INTERVAL_KINDS) {
+    const value = numberOrNull(root.querySelector("#" + prefix + "-" + meta.kind).value);
+    if (!conditionBased && value !== null && value <= 0) {
+      alert("Intervals must be greater than 0 - leave one blank instead.");
+      return null;
+    }
+    // Ticking "no schedule" clears every interval rather than keeping stale
+    // numbers around that nothing would ever read.
+    payload[meta.field] = conditionBased ? null : value;
+    if (payload[meta.field] !== null) hasInterval = true;
+  }
+
+  if (!conditionBased && !hasInterval) {
+    alert('Set at least one interval (km, hours, rides or months), or tick "No schedule".');
+    return null;
+  }
+
+  return payload;
+}
+
+/* -------------------------------------------------------------------------
+   Garage level 3 - one component and the tasks on it
+   ------------------------------------------------------------------------- */
+
+function showComponentDetail(componentId) {
+  openComponentId = componentId;
+  openTaskId = null;
+  renderComponentDetail();
+  showGarageView("component");
+}
+
+function renderComponentDetail() {
+  const component = currentComponent();
+  if (!component) return;
+
+  const view = el("garage-component-view");
+  const status = component.status || "ok";
+
+  view.innerHTML =
+    '<button class="btn-back">← Back</button>' +
+    '<img style="width:40px;height:40px;margin-bottom:8px;object-fit:contain;" class="detail-icon" alt="">' +
+    '<div class="h2 detail-name" style="margin-bottom:4px;"></div>' +
+    '<div class="detail-spec hint" style="margin-bottom:4px;"></div>' +
+    '<div class="detail-status ' + status + '" style="font-size:13px;font-weight:700;margin-bottom:20px;"></div>' +
+
+    '<span class="eyebrow section-label">Maintenance tasks</span>' +
+    '<div id="task-list"></div>' +
+
+    '<button class="btn-ghost btn-block" id="toggle-task-form" style="margin-top:4px;">+ Add a task</button>' +
+    '<div id="task-form" class="card hidden" style="margin-top:12px;">' +
+      taskFormHtml("new", "Add task") +
+    '</div>' +
+
+    '<span class="eyebrow section-label">Edit part</span>' +
+    '<div class="card">' +
+      '<div class="field">' +
+        '<label class="field-label" for="edit-component-name">Name</label>' +
+        '<input id="edit-component-name">' +
+      '</div>' +
+      '<div class="field">' +
+        '<label class="field-label" for="edit-component-spec">Manufacturer / model / version (optional)</label>' +
+        '<input id="edit-component-spec" placeholder="Shimano GRX400">' +
+      '</div>' +
+      '<button class="btn-block" id="save-component-edit">Save</button>' +
+    '</div>' +
+
+    '<button class="btn-ghost btn-block" id="delete-component" ' +
+      'style="margin-top:20px;color:var(--red);border-color:rgba(255,77,77,.35);">' +
+      '🗑 Delete part</button>';
+
+  view.querySelector(".detail-icon").src = iconFor(component.name);
+  view.querySelector(".detail-name").textContent = component.name;
+  view.querySelector(".detail-spec").textContent = component.spec || "";
+  view.querySelector(".detail-status").textContent = componentSummaryLine(component);
+  view.querySelector("#edit-component-name").value = component.name;
+  view.querySelector("#edit-component-spec").value = component.spec || "";
+
+  const list = view.querySelector("#task-list");
+  if (component.tasks.length === 0) {
+    list.innerHTML =
+      '<div class="empty">No tasks on this part yet - add the first one below ' +
+      '(what you do to it, and how often).</div>';
+  } else {
+    component.tasks.forEach(function (task) {
+      list.appendChild(renderTaskRow(component, task));
+    });
+  }
+
+  wireConditionToggle(view, "new");
+
+  view.querySelector(".btn-back").addEventListener("click", function () {
+    openComponentId = null;
+    showGarageView("bike");
+  });
+  view.querySelector("#toggle-task-form").addEventListener("click", function () {
+    view.querySelector("#task-form").classList.toggle("hidden");
+  });
+  view.querySelector("#new-submit").addEventListener("click", function () {
+    addTask(component.id);
+  });
+  view.querySelector("#save-component-edit").addEventListener("click", function () {
+    renameComponent(component.id);
+  });
+  view.querySelector("#delete-component").addEventListener("click", function () {
+    deleteComponent(component.id, component.name);
+  });
+}
+
+// "Due soon · Bleed" / "3 tasks, all good" - the one line under a part's name.
+function componentSummaryLine(component) {
+  if (component.task_count === 0) return "No tasks yet";
+  if (component.status === "ok") {
+    return component.task_count === 1 ? "1 task · all good" : component.task_count + " tasks · all good";
+  }
+  return STATUS_LABELS[component.status] + " · " + component.worst_task_name;
+}
+
+function renderTaskRow(component, task) {
+  const row = document.createElement("button");
+  row.className = "task";
+
+  row.innerHTML =
+    '<div class="task-head">' +
+      '<span class="task-name"></span>' +
+      '<span class="task-status ' + task.status + '"></span>' +
+    '</div>' +
+    '<div class="task-body"></div>';
+
+  row.querySelector(".task-name").textContent = task.name;
+  row.querySelector(".task-status").textContent = STATUS_LABELS[task.status];
+
+  const body = row.querySelector(".task-body");
+  if (task.condition_based) {
+    const note = document.createElement("div");
+    note.className = "condition-note";
+    note.textContent = task.last_done_date
+      ? "No schedule · last checked " + task.last_done_date.slice(0, 10)
+      : "No schedule · not checked yet";
+    body.appendChild(note);
+  } else {
+    // One bar per interval type, so a task due on hours *or* months shows
+    // both and it's obvious which one is about to run out.
+    task.progress.forEach(function (entry) {
+      body.appendChild(renderTrack(entry, task.limiting, task.status));
+    });
+  }
+
+  row.addEventListener("click", function () { showTaskDetail(component.id, task.id); });
+  return row;
+}
+
+// One interval type's progress: "Distance 480 / 500 km" over a bar.
+function renderTrack(entry, limiting, taskStatus) {
+  const track = document.createElement("div");
+  const isLimiting = limiting && limiting.kind === entry.kind;
+  track.className = "track" + (isLimiting ? " limiting" : "");
+
+  // Only the interval that is actually driving the status gets the status
+  // colour; the others stay neutral so the eye lands on the one that matters.
+  const fill = isLimiting ? "fill-" + taskStatus : "fill-ok";
+
+  track.innerHTML =
+    '<div class="track-head">' +
+      '<span class="track-left"></span>' +
+      '<span class="track-right"></span>' +
+    '</div>' +
+    '<div class="bar"><div class="bar-fill ' + fill + '" ' +
+      'style="width:' + Math.min(entry.percent_used, 100) + '%"></div></div>';
+
+  const meta = INTERVAL_KINDS.find(function (item) { return item.kind === entry.kind; });
+  track.querySelector(".track-left").textContent =
+    meta.label + " · " + formatAmount(entry.kind, entry.used) + " of " + formatAmount(entry.kind, entry.limit);
+  track.querySelector(".track-right").textContent =
+    entry.remaining >= 0
+      ? formatAmount(entry.kind, entry.remaining) + " left"
+      : formatAmount(entry.kind, -entry.remaining) + " over";
+
+  return track;
+}
+
+async function addTask(componentId) {
+  const view = el("garage-component-view");
+  const payload = readTaskForm(view, "new");
+  if (!payload) return;
+
+  await postJSON("/api/components/" + componentId + "/tasks", payload);
+  await refresh();
+}
+
+async function renameComponent(componentId) {
+  const name = el("edit-component-name").value.trim();
+  const spec = el("edit-component-spec").value.trim();
+  if (!name) {
+    alert("Please enter a name.");
+    return;
+  }
+  await patchJSON("/api/components/" + componentId, { name: name, spec: spec || null });
+  await refresh();
+}
+
+// Permanently remove a part. Confirmed first since it can't be undone.
+async function deleteComponent(componentId, name) {
+  const ok = confirm(
+    'Delete "' + name + '"? This also removes its tasks and their history. ' +
+    "Logged rides on this bike stay untouched."
+  );
+  if (!ok) return;
+
+  await deleteJSON("/api/components/" + componentId);
+  openComponentId = null;
+  await refresh();
+  showGarageView("bike");
+}
+
+/* -------------------------------------------------------------------------
+   Garage level 4 - one task in detail
+   ------------------------------------------------------------------------- */
+
+function showTaskDetail(componentId, taskId) {
+  openComponentId = componentId;
+  openTaskId = taskId;
+  renderTaskDetail();
+  showGarageView("task");
+}
+
+function renderTaskDetail() {
+  const component = currentComponent();
+  const task = currentTask();
+  if (!component || !task) return;
+
+  const view = el("garage-task-view");
+
+  view.innerHTML =
+    '<button class="btn-back">← ' + "Back" + '</button>' +
+    '<div class="eyebrow task-part"></div>' +
+    '<div class="h2 detail-name" style="margin:2px 0 4px;"></div>' +
+    '<div class="detail-status ' + task.status + '" style="font-size:13px;font-weight:700;margin-bottom:20px;"></div>' +
+
+    '<div class="card" id="task-progress"></div>' +
+
+    '<div class="stat-grid">' +
+      '<div class="stat"><div class="stat-label">Schedule</div><div class="stat-value" data-stat="schedule"></div></div>' +
+      '<div class="stat"><div class="stat-label">Last done</div><div class="stat-value" data-stat="last"></div></div>' +
+      '<div class="stat"><div class="stat-label">Typical cost</div><div class="stat-value" data-stat="cost"></div></div>' +
+      '<div class="stat"><div class="stat-label">Times logged</div><div class="stat-value" data-stat="count">…</div></div>' +
+    '</div>' +
+
+    '<span class="eyebrow section-label">Mark as done</span>' +
+    '<div class="card">' +
+      '<div class="field-row">' +
+        '<div class="field">' +
+          '<label class="field-label" for="done-cost">Cost (EUR)</label>' +
+          '<input id="done-cost" type="number" min="0" step="1" placeholder="optional">' +
+        '</div>' +
+        '<div class="field">' +
+          '<label class="field-label" for="done-notes">Notes</label>' +
+          '<input id="done-notes" placeholder="optional">' +
+        '</div>' +
+      '</div>' +
+      '<button class="btn-block" id="do-complete">✓ Mark as done</button>' +
+      '<p class="hint" id="complete-hint"></p>' +
+    '</div>' +
+
+    '<span class="eyebrow section-label">History</span>' +
+    '<div class="card" id="task-history"><div class="hint">Loading…</div></div>' +
+
+    '<span class="eyebrow section-label">Edit task</span>' +
+    '<div class="card">' +
+      taskFormHtml("edit", "Save changes") +
+      '<p class="hint">Changing "Last done" here does not write a history entry - use "Mark as done" above for that.</p>' +
+    '</div>' +
+
+    '<button class="btn-ghost btn-block" id="delete-task" ' +
+      'style="margin-top:20px;color:var(--red);border-color:rgba(255,77,77,.35);">' +
+      '🗑 Delete task</button>';
+
+  view.querySelector(".task-part").textContent = component.name;
+  view.querySelector(".detail-name").textContent = task.name;
+  view.querySelector(".detail-status").textContent = task.condition_based
+    ? "Monitor · no due date, check it now and then"
+    : STATUS_LABELS[task.status] + " · " + taskRemainingText(task);
+
+  const progress = view.querySelector("#task-progress");
+  if (task.condition_based) {
+    progress.innerHTML = '<div class="condition-note" style="margin:0;"></div>';
+    progress.querySelector(".condition-note").textContent =
+      "This one has no interval - it's done when the part looks like it needs it. " +
+      "It will never go overdue; it just stays on your inspection list.";
+  } else {
+    task.progress.forEach(function (entry) {
+      progress.appendChild(renderTrack(entry, task.limiting, task.status));
+    });
+  }
+
+  view.querySelector('[data-stat="schedule"]').textContent = scheduleText(task);
+  view.querySelector('[data-stat="last"]').textContent =
+    task.last_done_date ? task.last_done_date.slice(0, 10) : "Never";
+  view.querySelector('[data-stat="cost"]').textContent =
+    task.avg_cost_eur ? "€" + task.avg_cost_eur : "—";
+  view.querySelector("#complete-hint").textContent = task.condition_based
+    ? "Records that you looked at it and dealt with it, and resets the last-checked date."
+    : "Resets every interval on this task and records it in your history.";
+
+  fillTaskForm(view, "edit", task);
+  wireConditionToggle(view, "edit");
+
+  view.querySelector(".btn-back").addEventListener("click", function () {
+    openTaskId = null;
+    showGarageView("component");
+  });
+  view.querySelector("#do-complete").addEventListener("click", function () {
+    completeTask(task.id);
+  });
+  view.querySelector("#edit-submit").addEventListener("click", function () {
+    saveTaskEdit(task.id);
+  });
+  view.querySelector("#delete-task").addEventListener("click", function () {
+    deleteTask(task.id, task.name);
+  });
+
+  loadTaskHistory(task.id);
+}
+
+// The history is only needed on this one screen, so it's fetched here rather
+// than being carried around inside every component payload.
+async function loadTaskHistory(taskId) {
+  let entries;
+  try {
+    entries = await getJSON("/api/tasks/" + taskId + "/log");
+  } catch (error) {
+    return;   // the task was probably just deleted - nothing to show
+  }
+  // Bail out if you navigated somewhere else while this was in flight.
+  if (openTaskId !== taskId) return;
+
+  const box = el("task-history");
+  const count = el("garage-task-view").querySelector('[data-stat="count"]');
+  if (count) count.textContent = String(entries.length);
+
+  box.innerHTML = "";
+  if (entries.length === 0) {
+    box.innerHTML = '<div class="hint" style="margin:0;">Not logged yet.</div>';
+    return;
+  }
+
+  entries.forEach(function (entry) {
+    const row = document.createElement("div");
+    row.className = "gear";
+    row.innerHTML =
+      '<div class="gear-text"><div class="gear-name"></div><div class="gear-km"></div></div>' +
+      '<div class="ride-km" style="font-size:14px;"></div>';
+    row.querySelector(".gear-name").textContent = entry.completed_at.slice(0, 10);
+    row.querySelector(".gear-km").textContent = entry.notes || "";
+    row.querySelector(".ride-km").textContent = entry.cost_eur ? "€" + entry.cost_eur : "";
+    box.appendChild(row);
+  });
+}
+
+// Tick a task off, then drop back to the part so you see the whole picture again.
+async function completeTask(taskId) {
+  const cost = parseFloat(el("done-cost").value);
+  const notes = el("done-notes").value.trim();
+
+  await postJSON("/api/tasks/" + taskId + "/complete", {
+    cost_eur: isNaN(cost) ? null : cost,
+    notes: notes || null
+  });
+
+  openTaskId = null;
+  await refresh();
+  showGarageView("component");
+}
+
+// Save edits to a task's name/intervals/cost/last-done date. This never
+// writes a history entry - it just edits the fields you send (see
+// PATCH /api/tasks/{id} in main.py).
+async function saveTaskEdit(taskId) {
+  const view = el("garage-task-view");
+  const payload = readTaskForm(view, "edit");
+  if (!payload) return;
+
+  await patchJSON("/api/tasks/" + taskId, payload);
+  await refresh();
+}
+
+// Permanently remove one task. The part it belongs to stays.
+async function deleteTask(taskId, name) {
+  const ok = confirm('Delete the task "' + name + '"? This also removes its history.');
+  if (!ok) return;
+
+  await deleteJSON("/api/tasks/" + taskId);
+  openTaskId = null;
+  await refresh();
+  showGarageView("component");
+}
+
+/* -------------------------------------------------------------------------
+   Rides - every ride from every bike, with filters
+   ------------------------------------------------------------------------- */
+
+// Fill a <select> with the bikes. `allLabel` adds a leading "any bike" entry
+// (used by the filter); without it the first bike is preselected (the form).
+// Whatever was chosen before is kept, as long as that bike still exists.
+function fillBikeSelect(select, allLabel) {
+  const previous = select.value;
+  select.innerHTML = "";
+
+  if (allLabel) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = allLabel;
+    select.appendChild(option);
+  }
+
+  allBikes.forEach(function (bike) {
+    const option = document.createElement("option");
+    option.value = bike.id;
+    option.textContent = bikeLabel(bike);
+    select.appendChild(option);
+  });
+
+  if (previous && bikeById(previous)) {
+    select.value = previous;
+  } else if (!allLabel && allBikes.length > 0) {
+    select.value = allBikes[0].id;
+  }
+}
+
+function fillBikeSelects() {
+  fillBikeSelect(el("ride-bike"), null);
+  fillBikeSelect(el("filter-bike"), "All bikes");
+}
+
+// The earliest date the period filter still lets through, or null for "all time".
+function periodCutoff(period) {
+  if (period === "all") return null;
+
+  const now = new Date();
+  if (period === "year") return now.getFullYear() + "-01-01";
+
+  const days = parseInt(period, 10);
+  return new Date(now.getTime() - days * 86400000).toISOString().slice(0, 10);
+}
+
+function visibleRides() {
+  const bikeId = el("filter-bike").value;
+  const cutoff = periodCutoff(el("filter-period").value);
+
+  return allRides.filter(function (ride) {
+    if (bikeId && String(ride.bike_id) !== bikeId) return false;
+    // Dates are stored as "YYYY-MM-DD..." strings, so comparing them as text
+    // is the same as comparing them as dates.
+    if (cutoff && ride.date.slice(0, 10) < cutoff) return false;
+    return true;
+  });
+}
+
+function renderRides() {
+  const rides = visibleRides();
+  const totalKm = rides.reduce(function (sum, ride) { return sum + ride.distance_km; }, 0);
+
+  el("rides-subtitle").textContent =
+    rides.length === 0
+      ? (allRides.length === 0 ? "Nothing logged yet" : "Nothing in this selection")
+      : rides.length + " ride" + (rides.length === 1 ? "" : "s") + " · " + formatKm(totalKm) + " km";
+
+  const list = el("rides-list");
+  list.innerHTML = "";
+
+  if (rides.length === 0) {
+    list.innerHTML = allRides.length === 0
+      ? '<div class="empty">No rides yet. Add one, or sync from Strava in Settings.</div>'
+      : '<div class="empty">No rides match these filters.</div>';
+    return;
+  }
+
+  rides.forEach(function (ride) {
+    list.appendChild(renderRideRow(ride));
+  });
+}
+
+function renderRideRow(ride) {
+  const row = document.createElement("div");
+  row.className = "ride";
+
+  row.innerHTML =
+    '<div style="min-width:0;">' +
+      '<div class="ride-name with-icon"><span></span><span class="label"></span></div>' +
+      '<div class="ride-meta">' +
+        '<span class="ride-bike"></span><span class="ride-when"></span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="ride-km"></div>';
+
+  // Imported rides get the Strava mark so you can tell them from typed ones.
+  row.querySelector(".ride-name span").textContent = ride.source === "strava" ? "⚡" : "🚵";
+  row.querySelector(".ride-name .label").textContent = ride.trail_name || "Ride";
+  row.querySelector(".ride-bike").textContent = ride.bike_name;
+  row.querySelector(".ride-when").textContent =
+    " · " + ride.date.slice(0, 10) +
+    (ride.moving_time_hours ? " · " + formatAmount("hours", ride.moving_time_hours) : "") +
+    (ride.source === "strava" ? " · Strava" : "");
+  row.querySelector(".ride-km").textContent = Math.round(ride.distance_km) + " km";
+
+  return row;
+}
+
+async function saveRide() {
+  const bikeId = el("ride-bike").value;
+  const distance = parseFloat(el("ride-distance").value);
+
+  if (!bikeId) {
+    alert("Please add a bike in Settings first.");
+    return;
+  }
+  if (!distance || distance <= 0) {
+    alert("Please enter the distance you rode.");
+    return;
+  }
+
+  await postJSON("/api/bikes/" + bikeId + "/rides", {
+    distance_km: distance,
+    moving_time_hours: numberOrNull(el("ride-hours").value),
+    trail_name: el("ride-trail").value.trim() || null,
+    date: el("ride-date").value || null
+  });
+
+  el("ride-distance").value = "";
+  el("ride-hours").value = "";
+  el("ride-trail").value = "";
+  el("ride-form").classList.add("hidden");
+
+  await refresh();
+}
+
+/* -------------------------------------------------------------------------
+   Bikes (Settings tab)
+   ------------------------------------------------------------------------- */
+
+function renderBikeList() {
+  const list = el("bike-list");
+  list.innerHTML = "";
+
+  if (allBikes.length === 0) {
+    list.innerHTML = '<div class="sub">No bikes yet.</div>';
+    return;
+  }
+
+  allBikes.forEach(function (bike) {
+    const row = document.createElement("div");
+    row.className = "gear";
+    row.innerHTML = '<div class="gear-text"><div class="gear-name"></div><div class="gear-km"></div></div>';
+    row.querySelector(".gear-name").textContent = bike.name;
+    row.querySelector(".gear-km").textContent =
+      [bike.brand, formatKm(bike.total_km) + " km"].filter(Boolean).join(" · ");
+    list.appendChild(row);
+  });
+}
+
+/* -------------------------------------------------------------------------
+   Bike templates - the "choose your bike type" step of Add a bike.
+
+   Fetched once at boot (they're static, shared content - the same list for
+   everyone, not per-bike or per-user), then reused every time the form opens.
+   ------------------------------------------------------------------------- */
+
+let bikeTemplates = [];
+
+async function loadBikeTemplates() {
+  try {
+    bikeTemplates = await getJSON("/api/bike-templates");
+  } catch (error) {
+    bikeTemplates = [];   // A template is a convenience - an empty bike still works without one.
+  }
+  fillBikeTemplateSelect();
+}
+
+function fillBikeTemplateSelect() {
+  const select = el("bike-template-select");
+  select.innerHTML = '<option value="">Custom (start empty)</option>';
+  bikeTemplates.forEach(function (template) {
+    const option = document.createElement("option");
+    option.value = template.id;
+    // A native <option> can't render an image, so the label stands alone
+    // here - the template's real icon shows instead at the top of the
+    // preview below once picked (see renderBikeTemplatePreview).
+    option.textContent = template.label;
+    select.appendChild(option);
+  });
+  renderBikeTemplatePreview();
+}
+
+// Show what the chosen bike type is about to add - grouped by component, the
+// same "task — every X" line the single-component preset preview uses.
+function renderBikeTemplatePreview() {
+  const box = el("bike-template-preview");
+  box.innerHTML = "";
+
+  const template = bikeTemplates.find(function (t) { return t.id === el("bike-template-select").value; });
+
+  // The "date bought / last serviced" field only means anything once there
+  // are tasks for it to seed - hide it for "Custom (start empty)" rather
+  // than let it sit there looking like it does something it can't yet.
+  el("bike-service-date-field").classList.toggle("hidden", !template);
+
+  if (!template) {
+    box.textContent = "Starts empty - you add components and tasks on the bike itself.";
+    return;
+  }
+
+  if (template.icon) {
+    const header = document.createElement("div");
+    header.className = "with-icon";
+    header.style.marginBottom = "8px";
+    const icon = document.createElement("img");
+    icon.className = "part-icon";
+    icon.alt = "";
+    icon.src = "/static/icons/" + template.icon;
+    header.appendChild(icon);
+    const label = document.createElement("strong");
+    label.textContent = template.label;
+    header.appendChild(label);
+    box.appendChild(header);
+  }
+
+  if (template.description) {
+    const description = document.createElement("div");
+    description.textContent = template.description;
+    box.appendChild(description);
+  }
+
+  const taskCount = template.components.reduce(function (sum, c) { return sum + c.tasks.length; }, 0);
+  const heading = document.createElement("div");
+  heading.style.margin = "8px 0 2px";
+  heading.textContent = "Comes with " + template.components.length + " components, " + taskCount + " tasks:";
+  box.appendChild(heading);
+
+  const list = document.createElement("ul");
+  list.className = "setup-steps";
+  template.components.forEach(function (component) {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = component.name;
+    item.appendChild(name);
+
+    const subList = document.createElement("ul");
+    subList.className = "setup-steps";
+    component.tasks.forEach(function (task) {
+      const subItem = document.createElement("li");
+      subItem.textContent = task.name + " — " + scheduleText(task).toLowerCase();
+      // `note` is the one field a template task carries that isn't part of
+      // Pitstop's task model (see templates/README.md) - the estimate's
+      // reasoning/source, shown here so you can judge it before committing,
+      // never written to the database.
+      if (task.note) {
+        const note = document.createElement("div");
+        note.style.cssText = "font-size:11px;opacity:.7;margin:2px 0 4px;";
+        note.textContent = task.note;
+        subItem.appendChild(note);
+      }
+      subList.appendChild(subItem);
+    });
+    item.appendChild(subList);
+    list.appendChild(item);
+  });
+  box.appendChild(list);
+
+  if (template.source) {
+    const source = document.createElement("div");
+    source.style.cssText = "margin-top:10px;font-size:11px;opacity:.75;";
+    source.textContent = template.source;
+    box.appendChild(source);
+  }
+}
+
+async function saveBike() {
+  const name = el("bike-name").value.trim();
+  if (!name) {
+    alert("Please give the bike a name.");
+    return;
+  }
+
+  await postJSON("/api/bikes", {
+    name: name,
+    brand: el("bike-brand").value.trim() || null,
+    template_id: el("bike-template-select").value || null,
+    last_serviced_date: el("bike-service-date").value || null
+  });
+
+  el("bike-name").value = "";
+  el("bike-brand").value = "";
+  el("bike-template-select").value = "";
+  el("bike-service-date").value = "";
+  renderBikeTemplatePreview();
+  el("bike-form").classList.add("hidden");
+
+  await refresh();
+
+  // The new bike should immediately be pickable in the Strava gear dropdowns.
+  if (stravaConnected) await loadGear();
+}
+
+// Permanently remove a bike - its components, their tasks and history, and
+// its rides. Confirmed first since it can't be undone.
+async function deleteBike(bikeId, name) {
+  const ok = confirm(
+    'Delete "' + name + '"? This also removes all of its components, their ' +
+    "maintenance tasks and history, and every ride logged on it."
+  );
+  if (!ok) return;
+
+  await deleteJSON("/api/bikes/" + bikeId);
+  openBikeId = null;
+  showGarageList();
+  await refresh();
+
+  // The deleted bike should disappear from the Strava gear dropdowns too.
+  if (stravaConnected) await loadGear();
+}
+
+/* -------------------------------------------------------------------------
+   Strava (Settings tab)
+   ------------------------------------------------------------------------- */
+
+function showStravaPanel(name) {
+  ["strava-setup", "strava-connect", "strava-connected"].forEach(function (id) {
+    el(id).classList.toggle("hidden", id !== "strava-" + name);
+  });
+}
+
+// Write a line of feedback into the Strava card. kind is "good", "bad" or "".
+function stravaMessage(text, kind) {
+  const box = el("strava-message");
+  box.textContent = text;
+  box.className = "notice" + (kind ? " " + kind : "");
+  box.classList.toggle("hidden", !text);
+}
+
+// Ask the backend where we stand and draw the matching panel.
+async function loadStrava() {
+  const status = await getJSON("/api/strava/status");
+  stravaConnected = status.connected;
+
+  if (!status.configured) {
+    showStravaPanel("setup");
+    renderGarageSyncStatus(status);
+    return status;
+  }
+  if (!status.connected) {
+    showStravaPanel("connect");
+    renderGarageSyncStatus(status);
+    return status;
+  }
+
+  showStravaPanel("connected");
+  el("strava-athlete").textContent = status.athlete_name || "your Strava account";
+
+  // Start the date picker where the last sync left off, so you don't get a
+  // gap. First time round, default to today - importing years of history by
+  // accident would make every component look overdue.
+  el("sync-since").value =
+    status.last_activity_date || new Date().toISOString().slice(0, 10);
+  renderGarageSyncStatus(status);
+
+  await loadGear();
+  return status;
+}
+
+// Draw one row per bike in your Strava gear locker, each with a dropdown
+// letting you say which PitStop bike it is.
+async function loadGear() {
+  const list = el("gear-list");
+
+  if (allBikes.length === 0) {
+    list.innerHTML = '<div class="sub">Add a bike below first, then come back to match it.</div>';
+    return;
+  }
+
+  let gear;
+  try {
+    gear = await getJSON("/api/strava/gear");
+  } catch (error) {
+    list.innerHTML = "";
+    stravaMessage(error.message, "bad");
+    return;
+  }
+
+  list.innerHTML = "";
+  if (gear.length === 0) {
+    list.innerHTML = '<div class="sub">Strava doesn\'t list any bikes on your profile yet.</div>';
+    return;
+  }
+
+  gear.forEach(function (item) {
+    list.appendChild(renderGearRow(item));
+  });
+}
+
+function renderGearRow(item) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "gear";
+
+  wrapper.innerHTML =
+    '<div class="gear-text">' +
+      '<div class="gear-name"></div>' +
+      '<div class="gear-km"></div>' +
+    '</div>' +
+    '<select></select>';
+
+  wrapper.querySelector(".gear-name").textContent = item.name || item.strava_gear_id;
+  wrapper.querySelector(".gear-km").textContent = formatKm(item.distance_km) + " km on Strava";
+
+  const select = wrapper.querySelector("select");
+
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "- don't import -";
+  select.appendChild(none);
+
+  allBikes.forEach(function (bike) {
+    const option = document.createElement("option");
+    option.value = bike.id;
+    option.textContent = bike.name;
+    select.appendChild(option);
+  });
+
+  select.value = item.bike_id === null ? "" : String(item.bike_id);
+
+  // Remember the current choice so we can put it back if saving fails.
+  let previous = select.value;
+  select.addEventListener("change", async function () {
+    try {
+      await linkGear(item.strava_gear_id, previous, select.value);
+      previous = select.value;
+    } catch (error) {
+      select.value = previous;
+      stravaMessage(error.message, "bad");
+    }
+  });
+
+  return wrapper;
+}
+
+// Save a gear -> bike link. Changing the link means unlinking the old bike
+// first, otherwise the gear id would stay attached to it as well.
+async function linkGear(gearId, previousBikeId, newBikeId) {
+  if (previousBikeId) {
+    await postJSON("/api/bikes/" + previousBikeId + "/strava-gear", { strava_gear_id: null });
+  }
+  if (newBikeId) {
+    await postJSON("/api/bikes/" + newBikeId + "/strava-gear", { strava_gear_id: gearId });
+  }
+
+  // Another bike may have lost this gear id in the process, so redraw.
+  await loadGear();
+  stravaMessage("Saved.", "good");
+}
+
+// Turn the sync result from the API into one readable sentence.
+function describeSync(result) {
+  const parts = [];
+
+  if (result.imported > 0) {
+    parts.push("Imported " + result.imported + " ride" + (result.imported === 1 ? "" : "s") +
+               " (" + result.imported_km + " km).");
+  } else {
+    parts.push("No new rides found.");
+  }
+
+  if (result.already_known > 0) parts.push(result.already_known + " already imported.");
+  if (result.unmapped_gear > 0)  parts.push(result.unmapped_gear + " on a Strava bike you haven't matched.");
+  if (result.no_gear > 0)        parts.push(result.no_gear + " had no bike set on Strava.");
+  if (result.indoor > 0)         parts.push(result.indoor + " indoor ride(s) skipped.");
+
+  return parts.join(" ");
+}
+
+const STRAVA_AUTO_SYNC_COOLDOWN_MINUTES = 60;
+
+// SQLite's datetime('now') gives "YYYY-MM-DD HH:MM:SS" in UTC with no "Z" -
+// browsers don't reliably treat that as UTC, so make it explicit before any
+// Date math (formatRelativeTime, the auto-sync cooldown check below).
+function parseServerTimestamp(value) {
+  return value ? new Date(value.replace(" ", "T") + "Z") : null;
+}
+
+// Shared by Settings "Sync now", the Garage quick-sync link, and silent
+// auto-sync. Does the POST, refreshes bikes/rides (a sync can age
+// components, same as before), and pulls fresh Strava status so the Garage
+// line never goes stale. Throws on failure - callers decide how loud to be.
+async function runStravaSync(sinceDateString) {
+  const result = await postJSON("/api/strava/sync", { since: sinceDateString });
+  await refresh();
+  await refreshStravaStatus();
+  return result;
+}
+
+// Re-fetch /api/strava/status and redraw just what depends on it (the
+// Settings date-picker default, the Garage sync line) without loadStrava()'s
+// heavier gear reload, which a sync never needs.
+async function refreshStravaStatus() {
+  const status = await getJSON("/api/strava/status");
+  stravaConnected = status.connected;
+  el("sync-since").value =
+    status.last_activity_date || new Date().toISOString().slice(0, 10);
+  renderGarageSyncStatus(status);
+  return status;
+}
+
+async function syncNow() {
+  const since = el("sync-since").value;
+  if (!since) {
+    alert("Please pick the date to import rides from.");
+    return;
+  }
+
+  const button = el("sync-now");
+  button.disabled = true;
+  stravaMessage("Talking to Strava...", "");
+
+  try {
+    const result = await runStravaSync(since);
+    stravaMessage(describeSync(result), result.imported > 0 ? "good" : "");
+  } catch (error) {
+    stravaMessage(error.message, "bad");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// Quick-sync link shared by Garage and Rides (prefix picks which row's
+// text/link ids to drive - see updateSyncStatusRow).
+async function runQuickSync(prefix) {
+  const link = el(prefix + "-sync-link");
+  const textEl = el(prefix + "-sync-text");
+  const since = el("sync-since").value || new Date().toISOString().slice(0, 10);
+  link.disabled = true;
+  textEl.textContent = "Syncing...";
+  try {
+    const result = await runStravaSync(since);
+    textEl.textContent = describeSync(result);
+  } catch (error) {
+    textEl.textContent = error.message;
+  } finally {
+    link.disabled = false;
+    // Let the result sentence sit briefly, then revert to "Last synced: ...".
+    setTimeout(refreshStravaStatus, 4000);
+  }
+}
+
+// Open-triggered auto-sync: if connected and already synced manually once
+// (so we know how far back to look), quietly pull in new rides on app open.
+// No alert/popup - the user didn't ask for this particular sync. Throttled
+// so reopening PitStop several times within the hour doesn't eat into the
+// Strava API rate limit.
+async function maybeAutoSyncStrava(status) {
+  if (!status.connected || !status.last_activity_date) return;
+
+  if (status.last_synced_at) {
+    const minutesSinceSync = (Date.now() - parseServerTimestamp(status.last_synced_at)) / 60000;
+    if (minutesSinceSync < STRAVA_AUTO_SYNC_COOLDOWN_MINUTES) return;
+  }
+
+  try {
+    await runStravaSync(status.last_activity_date);
+  } catch (error) {
+    // Silent by design - stale "Last synced" text is itself the signal
+    // something's off, and the Garage link is right there to retry.
+    console.warn("Auto-sync skipped:", error.message);
+  }
+}
+
+async function disconnectStrava() {
+  if (!confirm("Disconnect Strava? Rides already imported stay - only the connection is removed.")) {
+    return;
+  }
+  await postJSON("/api/strava/disconnect", {});
+  stravaMessage("", "");
+  await loadStrava();
+}
+
+// After coming back from Strava's authorize page the URL carries a flag
+// telling us how it went. Show it on the Settings tab, then clean the URL so
+// a refresh doesn't repeat the message.
+function showStravaRedirectResult() {
+  const flag = new URLSearchParams(window.location.search).get("strava");
+  if (!flag) return;
+
+  if (flag === "connected") {
+    stravaMessage("Strava connected. Now match your bikes above.", "good");
+  } else if (flag === "denied") {
+    stravaMessage("Strava access was declined, so nothing was connected.", "bad");
+  } else if (flag === "missing_scope") {
+    stravaMessage(
+      "PitStop needs permission to view your activities. Please connect again and " +
+      "leave the activity checkboxes ticked.", "bad");
+  } else if (flag === "invalid_state") {
+    stravaMessage(
+      "That connection attempt timed out or was already used. Please click Connect again.", "bad");
+  }
+
+  switchTab("settings");
+  window.history.replaceState({}, "", window.location.pathname);
+}
+
+/* -------------------------------------------------------------------------
+   Install prompt
+
+   A once-per-platform nudge toward "Add to Home Screen", built as the first
+   consumer of the generic popup engine above. Desktop never sees this - home
+   screen install only makes sense on a phone/tablet. iOS never gets a real
+   install API (Safari doesn't expose beforeinstallprompt or honour the
+   manifest's install banner), so it only ever gets manual instructions.
+   ------------------------------------------------------------------------- */
+
+const INSTALL_POPUP_ID = "install-prompt";
+
+// Deferred native prompt, captured if/when Chrome on Android offers one -
+// null until then, used once (see installOnAndroid()).
+let deferredInstallPrompt = null;
+
+window.addEventListener("beforeinstallprompt", function (event) {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+});
+
+function isStandalone() {
+  return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+}
+
+// iPadOS reports itself as "MacIntel" with no "iPad" in the UA/platform
+// string - the accepted sniff is Mac platform + touch support, which a real
+// Mac never has.
+function isIOS() {
+  return /iPhone|iPad|iPod/.test(navigator.platform) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function isAndroid() {
+  return /Android/.test(navigator.userAgent);
+}
+
+async function installOnAndroid() {
+  if (!deferredInstallPrompt) return false;
+  deferredInstallPrompt.prompt();
+  // The user has already engaged the OS-level install flow at this point -
+  // accepted or dismissed, nagging again next visit wouldn't help.
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  dismissPopupForever(INSTALL_POPUP_ID);
+  return true;
+}
+
+function showInstallPopup() {
+  if (isStandalone() || popupDismissedForever(INSTALL_POPUP_ID)) return;
+
+  if (isAndroid()) {
+    const actions = deferredInstallPrompt
+      ? [{ label: "Install", className: "btn-block", onClick: function () { installOnAndroid(); } }]
+      : [{ label: "Got it", className: "btn-block" }];
+    const bodyHtml = deferredInstallPrompt
+      ? "<p>Install PitStop for quicker access and a full-screen app feel.</p>"
+      : "<p>Open the &#8942; menu in your browser and tap <strong>Add to Home screen</strong>.</p>";
+    openPopup({ id: INSTALL_POPUP_ID, icon: "📲", title: "Add PitStop to your Home Screen", bodyHtml: bodyHtml, actions: actions });
+  } else if (isIOS()) {
+    openPopup({
+      id: INSTALL_POPUP_ID,
+      icon: "📲",
+      title: "Add PitStop to your Home Screen",
+      bodyHtml: "<p>Tap the Share icon, then <strong>Add to Home Screen</strong>.</p>",
+      actions: [{ label: "Got it", className: "btn-block" }]
+    });
+  }
+}
+
+/* -------------------------------------------------------------------------
+   Wire everything up and load the initial data
+   ------------------------------------------------------------------------- */
+
+document.querySelectorAll(".tab").forEach(function (tab) {
+  tab.addEventListener("click", function () {
+    // Tapping Garage always lands on the bike overview, so the tab bar is a
+    // reliable way out of a drill-down.
+    if (tab.dataset.tab === "garage") showGarageList();
+    switchTab(tab.dataset.tab);
+  });
+});
+document.querySelectorAll("[data-goto]").forEach(function (button) {
+  button.addEventListener("click", function () { switchTab(button.dataset.goto); });
+});
+
+el("back-to-garage").addEventListener("click", showGarageList);
+
+el("toggle-bike-form").addEventListener("click", function () {
+  el("bike-form").classList.toggle("hidden");
+});
+el("bike-template-select").addEventListener("change", renderBikeTemplatePreview);
+el("save-bike").addEventListener("click", saveBike);
+
+el("toggle-component-form").addEventListener("click", function () {
+  el("component-form").classList.toggle("hidden");
+});
+el("preset-select").addEventListener("change", applyPreset);
+el("save-component").addEventListener("click", saveComponent);
+
+el("save-bike-edit").addEventListener("click", saveBikeEdit);
+
+el("delete-bike").addEventListener("click", function () {
+  const bike = bikeById(openBikeId);
+  if (bike) deleteBike(bike.id, bike.name);
+});
+
+el("toggle-ride-form").addEventListener("click", function () {
+  el("ride-form").classList.toggle("hidden");
+});
+el("save-ride").addEventListener("click", saveRide);
+el("filter-bike").addEventListener("change", renderRides);
+el("filter-period").addEventListener("change", renderRides);
+
+el("strava-connect-button").addEventListener("click", function () {
+  window.location.href = "/api/strava/connect";
+});
+el("sync-now").addEventListener("click", syncNow);
+el("strava-disconnect").addEventListener("click", disconnectStrava);
+el("garage-sync-link").addEventListener("click", function () { runQuickSync("garage"); });
+el("rides-sync-link").addEventListener("click", function () { runQuickSync("rides"); });
+
+el("login-submit").addEventListener("click", doLogin);
+el("login-password").addEventListener("keydown", function (event) {
+  if (event.key === "Enter") doLogin();
+});
+
+el("logout-button").addEventListener("click", logout);
+
+el("toggle-password-form").addEventListener("click", function () {
+  el("password-form").classList.toggle("hidden");
+});
+el("change-password-button").addEventListener("click", changePassword);
+
+
+el("popup-close").addEventListener("click", closePopup);
+
+fillPresets();
+renderPresetTasks();
+
+// Default the ride date field to today (format YYYY-MM-DD, which <input type=date> wants).
+el("ride-date").value = new Date().toISOString().slice(0, 10);
+
+// Everything that needs you to be logged in, run once checkLogin() confirms
+// there's a valid session (or right after a fresh login - see doLogin()).
+async function bootApp() {
+  showStravaRedirectResult();
+  // Bikes first: the Strava gear mapping needs the bike list to build its dropdowns.
+  await refresh();
+  const stravaStatus = await loadStrava();
+  await loadBikeTemplates();
+  // Delay so the UI settles and beforeinstallprompt has a moment to fire
+  // first (it only fires once per page load, before we'd otherwise check it).
+  setTimeout(showInstallPopup, 2000);
+  maybeAutoSyncStrava(stravaStatus); // fire-and-forget - never blocks boot
+}
+
+checkLogin().then(function (loggedIn) {
+  if (loggedIn) bootApp();
+});
+</script>
+</body>
+</html>

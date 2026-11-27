@@ -1,0 +1,13 @@
+# Personal data and secrets never belong in the image - the real database
+# and .env are mounted/injected at runtime instead (see docker-compose.yml).
+pitstop.db
+.env
+
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+.git/
+.gitignore
+README.md

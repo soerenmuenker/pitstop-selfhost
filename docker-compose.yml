@@ -1,0 +1,46 @@
+# One `docker compose up -d` brings up the whole stack:
+#   - app         the PitStop server, with its database on a named volume
+#                  so it survives rebuilds and Pi reboots
+#   - cloudflared  a Cloudflare Tunnel that makes `app` reachable at a
+#                  permanent hostname (see ./cloudflared/config.yml),
+#                  without forwarding any port on your router - works even
+#                  behind CGNAT, since the tunnel makes an *outbound*
+#                  connection instead. Its identity (cert + per-tunnel
+#                  credentials) lives in ./cloudflared/, which is
+#                  gitignored - set it up once by following the README's
+#                  "Running on a Raspberry Pi" section.
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PITSTOP_DB_PATH=/data/pitstop.db
+    volumes:
+      - pitstop_data:/data
+    # Published mainly so you can sanity-check the app on your own network
+    # (http://<pi-ip>:8000) before the tunnel is up - the Cloudflare Tunnel
+    # below is what actually makes it reachable from the internet.
+    ports:
+      - "8000:8000"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel run
+    # cloudflared finds its home directory by looking up the *current
+    # user's* registered home in the system's user database, not the HOME
+    # env var - so which path it reads/writes depends on which user we
+    # run as. `user: root` makes that /root (root's home on any Linux
+    # system), which also means root can read/write the bind mount below
+    # regardless of which uid owns ./cloudflared on the actual Pi.
+    user: root
+    volumes:
+      - ./cloudflared:/root/.cloudflared
+    depends_on:
+      - app
+
+volumes:
+  pitstop_data:
